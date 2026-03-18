@@ -1,0 +1,194 @@
+import React, { createContext, useContext, useState, useEffect } from 'react'
+import { authService } from '../services/authService'
+import { toast } from 'react-toastify'
+
+const AuthContext = createContext(null)
+
+export const useAuth = () => {
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth deve ser usado dentro de AuthProvider')
+  }
+  return context
+}
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+
+  useEffect(() => {
+    let mounted = true
+
+    const initAuth = async () => {
+      try {
+        const token = localStorage.getItem('token')
+        const savedUser = localStorage.getItem('user')
+
+        if (token && savedUser) {
+          try {
+            const userData = await authService.getMe()
+            if (mounted) {
+              setUser(userData)
+              setIsAuthenticated(true)
+            }
+          } catch (error) {
+            console.error('Erro ao verificar autenticação:', error)
+            if (mounted) {
+              localStorage.removeItem('token')
+              localStorage.removeItem('user')
+              setUser(null)
+              setIsAuthenticated(false)
+            }
+          }
+        } else {
+          if (mounted) {
+            setUser(null)
+            setIsAuthenticated(false)
+          }
+        }
+      } catch (error) {
+        console.error('Erro na inicialização de autenticação:', error)
+        if (mounted) {
+          setUser(null)
+          setIsAuthenticated(false)
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false)
+        }
+      }
+    }
+
+    // Timeout de segurança - sempre finalizar loading após 5 segundos
+    const timeoutId = setTimeout(() => {
+      if (mounted) {
+        setLoading(false)
+      }
+    }, 5000)
+
+    initAuth().finally(() => {
+      clearTimeout(timeoutId)
+    })
+
+    return () => {
+      mounted = false
+      clearTimeout(timeoutId)
+    }
+  }, [])
+
+  const login = async (email, senha, token = null) => {
+    try {
+      console.log('🔐 Tentando fazer login com:', email)
+      
+      let access_token = token
+      
+      // Se não recebeu token, fazer login normalmente
+      if (!access_token) {
+        const response = await authService.login(email, senha)
+        console.log('✅ Login resposta recebida:', response)
+        
+        // Se a resposta requer seleção de empresa, retornar isso
+        if (response.requires_empresa_selection) {
+          return { 
+            success: false, 
+            requires_empresa_selection: true,
+            empresas: response.empresas 
+          }
+        }
+        
+        access_token = response.token?.access_token || response.access_token
+        if (!access_token) {
+          throw new Error('Token não recebido do servidor')
+        }
+      }
+      
+      localStorage.setItem('token', access_token)
+      console.log('💾 Token salvo no localStorage')
+      
+      console.log('🔍 Tentando obter dados do usuário...')
+      try {
+        const userData = await authService.getMe()
+        console.log('✅ Dados do usuário recebidos:', userData)
+        
+        setUser(userData)
+        setIsAuthenticated(true)
+        localStorage.setItem('user', JSON.stringify(userData))
+        
+        toast.success('Login realizado com sucesso!')
+        return { success: true }
+      } catch (getMeError) {
+        console.error('❌ Erro ao obter dados do usuário:', getMeError)
+        // Mesmo se getMe falhar, manter o token e tentar continuar
+        // Isso pode acontecer se houver problemas de conexão temporários
+        throw new Error('Erro ao obter dados do usuário após login. Tente novamente.')
+      }
+    } catch (error) {
+      console.error('❌ Erro no login:', error)
+      console.error('❌ Erro completo:', {
+        message: error.message,
+        response: error.response,
+        data: error.response?.data,
+        status: error.response?.status
+      })
+      
+      let message = 'Erro ao fazer login'
+      
+      if (error.response) {
+        // Erro de resposta do servidor
+        message = error.response?.data?.detail || error.response?.data?.message || `Erro ${error.response.status}`
+      } else if (error.request) {
+        // Erro de conexão
+        message = 'Não foi possível conectar ao servidor. Verifique se o backend está rodando.'
+        console.error('❌ Requisição feita mas sem resposta:', error.request)
+      } else {
+        // Outro erro
+        message = error.message || 'Erro ao fazer login'
+      }
+      
+      toast.error(message)
+      return { success: false, error: message }
+    }
+  }
+
+  const logout = async () => {
+    try {
+      await authService.logout()
+    } catch (error) {
+      console.error('Erro ao fazer logout:', error)
+    } finally {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      setUser(null)
+      setIsAuthenticated(false)
+      toast.info('Logout realizado com sucesso!')
+    }
+  }
+
+  const updateUser = (userData) => {
+    setUser(userData)
+    localStorage.setItem('user', JSON.stringify(userData))
+  }
+
+  const isAdmin = () => {
+    return user?.tipo_usuario === 'admin' || user?.tipo_usuario === 'master'
+  }
+
+  const isMaster = () => {
+    return user?.tipo_usuario === 'master' || user?.is_master === true
+  }
+
+  const value = {
+    user,
+    loading,
+    isAuthenticated,
+    login,
+    logout,
+    updateUser,
+    isAdmin,
+    isMaster,
+  }
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+

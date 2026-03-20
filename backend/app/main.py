@@ -6,7 +6,7 @@ from app.api.endpoints import (
     recursos, permissoes, livro_caixa, relatorio_contribuicoes,
     relatorio_aniversariantes, classes, categorias, despesas,
     tipos_despesa, campanhas_eventos, contribuicao_publica,
-    configuracao_sistema, uploads, logs, relatorio_despesas
+    configuracao_sistema, uploads, logs, relatorio_despesas, contas_receber
 )
 
 app = FastAPI(
@@ -15,22 +15,32 @@ app = FastAPI(
     version="1.0.0"
 )
 
+def _build_allowed_origins():
+    origins = {
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+    }
+
+    frontend_port = settings.FRONTEND_PORT
+    domains = [d.strip() for d in settings.APP_DOMAINS.split(",") if d.strip()]
+    for domain in domains:
+        origins.add(f"http://{domain}")
+        origins.add(f"https://{domain}")
+        origins.add(f"http://{domain}:{frontend_port}")
+        origins.add(f"https://{domain}:{frontend_port}")
+
+    if settings.FRONTEND_URL:
+        origins.add(settings.FRONTEND_URL.rstrip("/"))
+
+    extra = [o.strip() for o in settings.EXTRA_CORS_ORIGINS.split(",") if o.strip()]
+    origins.update(extra)
+    return sorted(origins)
+
+
 # Configurar CORS
-allowed_origins = [
-    'http://localhost:3000',
-    'http://localhost:5173',
-    'http://localhost:8001',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:8001',
-    'http://31.97.95.14:8001',
-    'http://cloud.traxxtecnologia.com.br:8001',
-    'https://cloud.traxxtecnologia.com.br',
-    'http://gestfin.sistemasrbs.com.br',
-    'https://gestfin.sistemasrbs.com.br',
-    'http://sinteepap.sistemasrbs.com.br',
-    'https://sinteepap.sistemasrbs.com.br',
-]
+allowed_origins = _build_allowed_origins()
 
 app.add_middleware(
     CORSMiddleware,
@@ -62,6 +72,7 @@ app.include_router(contribuicao_publica.router, prefix="/api/publico", tags=["P�
 app.include_router(configuracao_sistema.router, prefix="/api/configuracao-sistema", tags=["Configuração"])
 app.include_router(uploads.router, prefix="/api/uploads", tags=["Uploads"])
 app.include_router(logs.router, prefix="/api/logs", tags=["Logs"])
+app.include_router(contas_receber.router, prefix="/api/contas-receber", tags=["Contas a Receber"])
 
 
 @app.get("/")

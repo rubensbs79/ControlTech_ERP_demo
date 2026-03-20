@@ -4,7 +4,7 @@ import { usuarioService } from '../../services/usuarioService'
 import classeService from '../../services/classeService'
 import { toast } from 'react-toastify'
 
-const UsuarioForm = ({ usuario, onSalvar, onCancelar }) => {
+const UsuarioForm = ({ usuario, onSalvar, onCancelar, somenteCliente = false, empresaIdClasses = null }) => {
   const [formData, setFormData] = useState({
     nome: '',
     cpf: '',
@@ -24,7 +24,7 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar }) => {
     const carregarClasses = async () => {
       setLoadingClasses(true)
       try {
-        const data = await classeService.listar()
+        const data = await classeService.listar(empresaIdClasses)
         setClasses(data)
       } catch (error) {
         toast.error('Erro ao carregar classes')
@@ -33,7 +33,7 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar }) => {
       }
     }
     carregarClasses()
-  }, [])
+  }, [empresaIdClasses])
 
   useEffect(() => {
     if (usuario) {
@@ -109,14 +109,16 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar }) => {
           telefone: dadosParaEnviar.telefone,
           endereco: dadosParaEnviar.endereco,
           data_nascimento: dadosParaEnviar.data_nascimento,
-          tipo_usuario: dadosParaEnviar.tipo_usuario,
+          tipo_usuario: somenteCliente ? 'comum' : dadosParaEnviar.tipo_usuario,
           classe_id: dadosParaEnviar.classe_id,
         }
         
         await usuarioService.atualizar(usuario.id, dadosAtualizacao)
         toast.success('Usuário atualizado com sucesso')
       } else {
-        await usuarioService.criar(dadosParaEnviar)
+        const criar = { ...dadosParaEnviar }
+        if (somenteCliente) criar.tipo_usuario = 'comum'
+        await usuarioService.criar(criar)
         toast.success('Usuário criado com sucesso')
       }
       onSalvar()
@@ -210,19 +212,21 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar }) => {
             InputLabelProps={{ shrink: true }}
           />
         </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            select
-            label="Tipo de Usuário"
-            value={formData.tipo_usuario}
-            onChange={handleChange('tipo_usuario')}
-            required
-          >
-            <MenuItem value="comum">Comum</MenuItem>
-            <MenuItem value="admin">Admin</MenuItem>
-          </TextField>
-        </Grid>
+        {!somenteCliente && (
+          <Grid item xs={12} sm={6}>
+            <TextField
+              fullWidth
+              select
+              label="Tipo de Usuário"
+              value={formData.tipo_usuario}
+              onChange={handleChange('tipo_usuario')}
+              required
+            >
+              <MenuItem value="comum">Comum</MenuItem>
+              <MenuItem value="admin">Admin</MenuItem>
+            </TextField>
+          </Grid>
+        )}
         <Grid item xs={12} sm={6}>
           <FormControl fullWidth>
             <InputLabel>Classe</InputLabel>

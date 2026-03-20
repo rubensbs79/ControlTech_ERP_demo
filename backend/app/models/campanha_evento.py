@@ -34,6 +34,7 @@ class CampanhaEvento(Base):
     # Relacionamentos
     contribuicoes = relationship("Contribuicao", back_populates="campanha_evento", lazy="dynamic")
     despesas = relationship("Despesa", back_populates="campanha_evento", lazy="dynamic")
+    contas_receber = relationship("ContaReceber", foreign_keys="[ContaReceber.campanha_evento_id]", lazy="select")
     empresa = relationship("Sindicato", foreign_keys=[empresa_id], lazy="select")
 
     @property

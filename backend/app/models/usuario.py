@@ -58,6 +58,11 @@ class Usuario(Base):
         foreign_keys=[empresa_id],
         lazy="select"
     )
+    contas_receber_cliente = relationship(
+        "ContaReceber",
+        foreign_keys="[ContaReceber.cliente_usuario_id]",
+        lazy="select",
+    )
 
     @property
     def tipo_usuario_str(self):

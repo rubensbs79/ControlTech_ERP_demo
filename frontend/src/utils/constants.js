@@ -1,6 +1,6 @@
 // Em desenvolvimento (modo dev), usar proxy do Vite através de URL relativa
 // Em produção, usar o domínio ou IP configurado
-// O proxy do Vite redireciona /api para http://127.0.0.1:8002
+// Em dev, o proxy do Vite redireciona /api para o backend (porta padrão 8102, via vite.config.js)
 // Se VITE_API_URL estiver definido, usar diretamente (para produção)
 export const API_URL = import.meta.env.VITE_API_URL || '/api'
 

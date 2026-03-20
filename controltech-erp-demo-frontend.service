@@ -1,0 +1,27 @@
+# APENAS ambiente DEMO — instalar como: /etc/systemd/system/controltech-erp-demo-frontend.service
+# Não substitua os units de produção em /opt/ControlTech_ERP.
+[Unit]
+Description=ControlTech ERP Frontend (DEMO /opt/ControlTech_ERP_demo)
+After=network.target controltech-erp-demo-backend.service
+Wants=network.target
+Requires=controltech-erp-demo-backend.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/ControlTech_ERP_demo/frontend
+EnvironmentFile=-/opt/ControlTech_ERP_demo/.runtime.env
+Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="NODE_ENV=production"
+ExecStart=/opt/ControlTech_ERP_demo/frontend/run_service.sh
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

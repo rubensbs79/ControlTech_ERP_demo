@@ -14,6 +14,8 @@ from app.models.campanha_evento import CampanhaEvento
 from app.models.forma_pagamento import FormaPagamento
 from app.models.configuracao_sistema import ConfiguracaoSistema
 from app.models.link_curto import LinkCurto
+from app.models.conta_receber import ContaReceber
+from app.models.recebimento_conta_receber import RecebimentoContaReceber
 
-__all__ = ["Usuario", "Sindicato", "CategoriaContribuicao", "Contribuicao", "TipoDespesa", "Despesa", "LogExclusao", "LogAlteracao", "TipoUsuario", "Recurso", "Permissao", "Classe", "CampanhaEvento", "FormaPagamento", "ConfiguracaoSistema", "LinkCurto"]
+__all__ = ["Usuario", "Sindicato", "CategoriaContribuicao", "Contribuicao", "TipoDespesa", "Despesa", "LogExclusao", "LogAlteracao", "TipoUsuario", "Recurso", "Permissao", "Classe", "CampanhaEvento", "FormaPagamento", "ConfiguracaoSistema", "LinkCurto", "ContaReceber", "RecebimentoContaReceber"]
 

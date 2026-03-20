@@ -51,14 +51,30 @@ def listar_campanhas(
 @router.get("/ativas", response_model=List[CampanhaEventoResponse])
 def listar_campanhas_ativas(
     empresa_id: Optional[int] = Query(None, description="ID da empresa"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[Usuario] = Depends(get_optional_current_user),
 ):
-    """Listar apenas campanhas ativas (público)"""
+    """
+    Campanhas ativas.
+    - Com usuário logado (não master): só da empresa do usuário (ignora mistura entre empresas).
+    - Master: todas, ou filtra por empresa_id se informado.
+    - Sem login: só filtra por empresa_id se informado; sem parâmetro, mantém lista ampla (ex.: telas públicas).
+    """
     query = db.query(CampanhaEvento).filter(CampanhaEvento.status == StatusCampanha.ATIVA.value)
-    
-    if empresa_id is not None:
+
+    if current_user:
+        is_master = getattr(current_user, "is_master", False) or current_user.tipo_usuario_str == "master"
+        if not is_master:
+            uid_empresa = getattr(current_user, "empresa_id", None)
+            if uid_empresa is not None:
+                query = query.filter(CampanhaEvento.empresa_id == uid_empresa)
+            else:
+                query = query.filter(CampanhaEvento.id == -1)
+        elif empresa_id is not None:
+            query = query.filter(CampanhaEvento.empresa_id == empresa_id)
+    elif empresa_id is not None:
         query = query.filter(CampanhaEvento.empresa_id == empresa_id)
-    
+
     campanhas = query.order_by(CampanhaEvento.data_inicio.desc(), CampanhaEvento.nome).all()
     return campanhas
 

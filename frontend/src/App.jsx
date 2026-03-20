@@ -35,12 +35,7 @@ import ContasAPagar from './pages/ContasAPagar'
 
 function App() {
   const { isAuthenticated, loading } = useAuth()
-  
-  // Controle de sessão (monitora atividade e desconecta após inatividade)
-  // Só aplica para usuários autenticados para não interferir nas rotas públicas (/contribuir, /c)
-  if (isAuthenticated) {
-    useSessionControl()
-  }
+  useSessionControl()
 
   if (loading) {
     return <Loading />

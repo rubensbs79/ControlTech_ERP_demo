@@ -49,7 +49,8 @@ def _query_usuarios_com_classe(db: Session):
 @router.get("", response_model=List[UsuarioResponse])
 def listar_usuarios(
     skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=100),
+    # Limite máximo elevado para telas que listam toda a empresa (ex.: clientes financeiro, filtros)
+    limit: int = Query(100, ge=1, le=500),
     q: Optional[str] = None,
     empresa_id: Optional[int] = Query(None, description="ID da empresa (apenas para master)"),
     db: Session = Depends(get_db),

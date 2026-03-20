@@ -1,6 +1,9 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.schema_migrations import ensure_contribuicao_conta_receber_column
 from app.api.endpoints import (
     auth, usuarios, sindicato, contribuicoes, dashboard, tipos_usuario,
     recursos, permissoes, livro_caixa, relatorio_contribuicoes,
@@ -9,10 +12,18 @@ from app.api.endpoints import (
     configuracao_sistema, uploads, logs, relatorio_despesas, contas_receber
 )
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_contribuicao_conta_receber_column()
+    yield
+
+
 app = FastAPI(
     title="ControlTech ERP API",
     description="API do sistema ERP para gestão de sindicato",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 def _build_allowed_origins():

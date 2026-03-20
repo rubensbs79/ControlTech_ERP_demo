@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File, Form
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import OperationalError
 from sqlalchemy import and_, func
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -465,6 +466,26 @@ async def criar_contribuicao(
         ).filter(Contribuicao.id == contribuicao.id).first()
         
         return contribuicao
+    except OperationalError as e:
+        db.rollback()
+        if comprovante_path:
+            from app.services.file_service import delete_file
+            delete_file(comprovante_path)
+        msg = str(e)
+        if "conta_receber_id" in msg or "Unknown column" in msg:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Banco desatualizado: falta a coluna conta_receber_id em contribuicoes. "
+                    "Reinicie o backend (a API tenta criar a coluna na subida) ou execute o script "
+                    "backend/scripts/add_contribuicao_conta_receber_id.sql. "
+                    f"Detalhe: {msg}"
+                ),
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro no banco ao criar contribuição: {msg}",
+        )
     except Exception as e:
         db.rollback()
         # Deletar arquivo se foi salvo mas falhou ao criar contribuição

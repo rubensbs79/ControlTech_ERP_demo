@@ -102,18 +102,41 @@ const MinhasContribuicoes = () => {
           <TableHead>
             <TableRow>
               <TableCell>Categoria</TableCell>
+              <TableCell>Campanha/Evento</TableCell>
+              <TableCell>Conta a receber</TableCell>
               <TableCell>Valor</TableCell>
               <TableCell>Data Pagamento</TableCell>
               <TableCell>Status</TableCell>
-              <TableCell>Conta a receber</TableCell>
               <TableCell>Observações</TableCell>
               <TableCell align="right">Ações</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
+            {contribuicoes.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} align="center">
+                  <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
+                    Nenhuma contribuição registrada. Use &quot;Nova Contribuição&quot; para incluir.
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
             {contribuicoes.map((contrib) => (
               <TableRow key={contrib.id}>
                 <TableCell>{contrib.categoria?.nome || 'N/A'}</TableCell>
+                <TableCell>{contrib.campanha_evento?.nome || '—'}</TableCell>
+                <TableCell>
+                  {contrib.conta_receber ? (
+                    <Typography variant="body2" component="span" title={contrib.conta_receber.documento_numero}>
+                      {contrib.conta_receber.documento_numero} ({contrib.conta_receber.parcela_numero}/
+                      {contrib.conta_receber.total_parcelas})
+                    </Typography>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      —
+                    </Typography>
+                  )}
+                </TableCell>
                 <TableCell>{formatCurrency(contrib.valor)}</TableCell>
                 <TableCell>{formatDate(contrib.data_pagamento)}</TableCell>
                 <TableCell>
@@ -122,11 +145,6 @@ const MinhasContribuicoes = () => {
                     color={CONTRIB_STATUS_COLORS[contrib.status]}
                     size="small"
                   />
-                </TableCell>
-                <TableCell>
-                  {contrib.conta_receber
-                    ? `${contrib.conta_receber.documento_numero} — parc. ${contrib.conta_receber.parcela_numero}/${contrib.conta_receber.total_parcelas}`
-                    : '—'}
                 </TableCell>
                 <TableCell>{contrib.observacoes || '-'}</TableCell>
                 <TableCell align="right">

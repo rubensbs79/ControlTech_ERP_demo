@@ -114,12 +114,12 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar, somenteCliente = false, em
         }
         
         await usuarioService.atualizar(usuario.id, dadosAtualizacao)
-        toast.success('Usuário atualizado com sucesso')
+        toast.success(somenteCliente ? 'Cliente atualizado com sucesso' : 'Usuário atualizado com sucesso')
       } else {
         const criar = { ...dadosParaEnviar }
         if (somenteCliente) criar.tipo_usuario = 'comum'
-        await usuarioService.criar(criar)
-        toast.success('Usuário criado com sucesso')
+        await usuarioService.criar(criar, somenteCliente ? empresaIdClasses : null)
+        toast.success(somenteCliente ? 'Cliente cadastrado com sucesso' : 'Usuário criado com sucesso')
       }
       onSalvar()
     } catch (error) {

@@ -14,8 +14,10 @@ export const usuarioService = {
     return response.data
   },
   
-  criar: async (data) => {
-    const response = await api.post('/usuarios', data)
+  criar: async (data, empresa_id = null) => {
+    const params = {}
+    if (empresa_id != null && empresa_id !== '') params.empresa_id = empresa_id
+    const response = await api.post('/usuarios', data, { params })
     return response.data
   },
   

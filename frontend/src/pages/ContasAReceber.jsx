@@ -24,6 +24,7 @@ import { usuarioService } from '../services/usuarioService'
 import { campanhaEventoService } from '../services/campanhaEventoService'
 import { formatCurrency, formatDate } from '../utils/formatters'
 import { useAuth } from '../context/AuthContext'
+import { useSindicato } from '../context/SindicatoContext'
 
 /** Valores enviados à API (backend compara em minúsculas, exceto equivalência pago/liquidada) */
 const OPCOES_SITUACAO_FILTRO = [
@@ -43,7 +44,8 @@ const formatApiDetail = (detail, fallback) => {
 }
 
 const ContasAReceber = () => {
-  const { user } = useAuth()
+  const { user, isMaster } = useAuth()
+  const { empresaIdSelecionada } = useSindicato()
   const [loading, setLoading] = useState(true)
   const [contas, setContas] = useState([])
   const [usuarios, setUsuarios] = useState([])
@@ -84,10 +86,31 @@ const ContasAReceber = () => {
   const [renegociacaoAcrescimo, setRenegociacaoAcrescimo] = useState('')
   const [previewRenegociacao, setPreviewRenegociacao] = useState(null)
 
+  const empresaContextoId = useMemo(() => {
+    if (isMaster()) {
+      return empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+    }
+    return user?.empresa_id != null ? Number(user.empresa_id) : null
+  }, [isMaster, user?.empresa_id, empresaIdSelecionada])
+
+  const clientesOpcoes = useMemo(() => {
+    if (empresaContextoId == null) return []
+    return (usuarios || []).filter((u) => {
+      const t = (u.tipo_usuario || u.tipo_usuario_str || '').toLowerCase()
+      if (t !== 'comum') return false
+      return Number(u.empresa_id) === Number(empresaContextoId)
+    })
+  }, [usuarios, empresaContextoId])
+
   const carregar = async () => {
+    if (isMaster() && !empresaIdSelecionada) {
+      setContas([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      const data = await contaReceberService.listar({
+      const filters = {
         documento_numero: filtroDocumento || undefined,
         situacao_financeira: filtroSituacao?.value || undefined,
         cliente_usuario_id: filtroCliente?.id || undefined,
@@ -95,7 +118,11 @@ const ContasAReceber = () => {
         parcelamento_grupo_id: filtroGrupo || undefined,
         data_vencimento_inicio: filtroInicio || undefined,
         data_vencimento_fim: filtroFim || undefined,
-      })
+      }
+      if (isMaster() && empresaIdSelecionada) {
+        filters.empresa_id = Number(empresaIdSelecionada)
+      }
+      const data = await contaReceberService.listar(filters)
       setContas(data || [])
     } catch (e) {
       toast.error('Erro ao carregar contas a receber')
@@ -106,17 +133,29 @@ const ContasAReceber = () => {
 
   useEffect(() => {
     carregar()
-  }, [filtroDocumento, filtroSituacao?.value, filtroCliente, filtroCampanha, filtroGrupo, filtroInicio, filtroFim])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtroDocumento, filtroSituacao?.value, filtroCliente, filtroCampanha, filtroGrupo, filtroInicio, filtroFim, empresaIdSelecionada])
 
   useEffect(() => {
-    const eid = user?.empresa_id != null ? user.empresa_id : undefined
-    usuarioService.listar(0, 100, null, eid).then(setUsuarios).catch(() => {})
-  }, [user?.empresa_id])
+    if (isMaster() && !empresaIdSelecionada) {
+      setUsuarios([])
+      return
+    }
+    if (empresaContextoId == null) {
+      setUsuarios([])
+      return
+    }
+    usuarioService.listar(0, 500, null, empresaContextoId).then(setUsuarios).catch(() => {})
+  }, [empresaContextoId, empresaIdSelecionada, isMaster])
 
   useEffect(() => {
     const carregarCampanhas = async () => {
+      if (isMaster() && !empresaIdSelecionada) {
+        setCampanhas([])
+        return
+      }
       try {
-        const empresaId = user?.empresa_id != null ? user.empresa_id : undefined
+        const empresaId = (isMaster() && empresaIdSelecionada) ? Number(empresaIdSelecionada) : null
         const data = await campanhaEventoService.listarAtivas(empresaId)
         setCampanhas(data || [])
       } catch (e) {
@@ -124,22 +163,20 @@ const ContasAReceber = () => {
       }
     }
     carregarCampanhas()
-  }, [user?.empresa_id, user?.id])
+  }, [empresaIdSelecionada, user?.id, isMaster])
 
   const campanhasNoFiltro = useMemo(() => {
     let list = campanhas
-    const ue = user?.empresa_id
-    if (ue != null) list = list.filter((c) => c.empresa_id === ue)
+    if (empresaContextoId != null) list = list.filter((c) => c.empresa_id === empresaContextoId)
     const eid = filtroCliente?.empresa_id
     if (eid != null) list = list.filter((c) => c.empresa_id === eid)
     return list
-  }, [campanhas, filtroCliente, user?.empresa_id])
+  }, [campanhas, filtroCliente, empresaContextoId])
 
   const campanhasNoFormulario = useMemo(() => {
-    const ue = user?.empresa_id
-    if (ue == null) return campanhas
-    return campanhas.filter((c) => c.empresa_id === ue)
-  }, [campanhas, user?.empresa_id])
+    if (empresaContextoId == null) return []
+    return campanhas.filter((c) => c.empresa_id === empresaContextoId)
+  }, [campanhas, empresaContextoId])
 
   useEffect(() => {
     setCampanhaEventoId((prev) => {
@@ -148,6 +185,22 @@ const ContasAReceber = () => {
       return ok ? prev : ''
     })
   }, [campanhasNoFormulario])
+
+  useEffect(() => {
+    setFiltroCliente((prev) => {
+      if (!prev) return prev
+      const ok = clientesOpcoes.some((c) => c.id === prev.id)
+      return ok ? prev : null
+    })
+  }, [clientesOpcoes])
+
+  useEffect(() => {
+    setClienteUsuarioId((prev) => {
+      if (!prev) return prev
+      const ok = clientesOpcoes.some((c) => String(c.id) === String(prev))
+      return ok ? prev : ''
+    })
+  }, [clientesOpcoes])
 
   useEffect(() => {
     setFiltroCampanha((prev) => {
@@ -159,7 +212,12 @@ const ContasAReceber = () => {
 
   const handleCriar = async () => {
     setError('')
-    if (user?.empresa_id == null) {
+    if (isMaster()) {
+      if (!empresaIdSelecionada) {
+        setError('Selecione uma empresa na barra superior para gerar contas a receber.')
+        return
+      }
+    } else if (user?.empresa_id == null) {
       setError('É necessário estar com uma empresa definida no login para gerar contas a receber.')
       return
     }
@@ -173,7 +231,7 @@ const ContasAReceber = () => {
     }
 
     try {
-      await contaReceberService.criarParcelado({
+      const payload = {
         cliente_usuario_id: Number(clienteUsuarioId),
         campanha_evento_id: campanhaEventoId ? Number(campanhaEventoId) : null,
         data_emissao: new Date().toISOString().slice(0, 10),
@@ -184,7 +242,11 @@ const ContasAReceber = () => {
         multa_valor: Number(multaValor || 0),
         desconto_valor: Number(descontoValor || 0),
         acrescimo_valor: Number(acrescimoValor || 0),
-      })
+      }
+      if (isMaster() && empresaIdSelecionada) {
+        payload.empresa_id = Number(empresaIdSelecionada)
+      }
+      await contaReceberService.criarParcelado(payload)
       toast.success('Parcelas geradas com sucesso')
       setValorTotal('')
       setQuantidadeParcelas('1')
@@ -222,10 +284,15 @@ const ContasAReceber = () => {
     }
     setSalvandoRecebimento(true)
     try {
-      await contaReceberService.registrarRecebimento(contaSelecionada.id, {
-        data_recebimento: dataRecebimento,
-        valor_recebido: v,
-      })
+      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      await contaReceberService.registrarRecebimento(
+        contaSelecionada.id,
+        {
+          data_recebimento: dataRecebimento,
+          valor_recebido: v,
+        },
+        empresaParam
+      )
       toast.success('Recebimento registrado')
       setOpenRecebimento(false)
       setContaSelecionada(null)
@@ -246,14 +313,19 @@ const ContasAReceber = () => {
 
   const handleSimularRenegociacao = async () => {
     try {
-      const preview = await contaReceberService.simularRenegociacaoGrupo(grupoRenegociacao, {
-        novo_primeiro_vencimento: renegociacaoPrimeiroVencimento,
-        quantidade_parcelas: Number(renegociacaoParcelas),
-        juros_valor: Number(renegociacaoJuros || 0),
-        multa_valor: Number(renegociacaoMulta || 0),
-        desconto_valor: Number(renegociacaoDesconto || 0),
-        acrescimo_valor: Number(renegociacaoAcrescimo || 0),
-      })
+      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      const preview = await contaReceberService.simularRenegociacaoGrupo(
+        grupoRenegociacao,
+        {
+          novo_primeiro_vencimento: renegociacaoPrimeiroVencimento,
+          quantidade_parcelas: Number(renegociacaoParcelas),
+          juros_valor: Number(renegociacaoJuros || 0),
+          multa_valor: Number(renegociacaoMulta || 0),
+          desconto_valor: Number(renegociacaoDesconto || 0),
+          acrescimo_valor: Number(renegociacaoAcrescimo || 0),
+        },
+        empresaParam
+      )
       setPreviewRenegociacao(preview)
     } catch (e) {
       toast.error(formatApiDetail(e.response?.data?.detail, 'Erro ao simular renegociação'))
@@ -262,14 +334,19 @@ const ContasAReceber = () => {
 
   const handleRenegociar = async () => {
     try {
-      await contaReceberService.renegociarGrupo(grupoRenegociacao, {
-        novo_primeiro_vencimento: renegociacaoPrimeiroVencimento,
-        quantidade_parcelas: Number(renegociacaoParcelas),
-        juros_valor: Number(renegociacaoJuros || 0),
-        multa_valor: Number(renegociacaoMulta || 0),
-        desconto_valor: Number(renegociacaoDesconto || 0),
-        acrescimo_valor: Number(renegociacaoAcrescimo || 0),
-      })
+      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      await contaReceberService.renegociarGrupo(
+        grupoRenegociacao,
+        {
+          novo_primeiro_vencimento: renegociacaoPrimeiroVencimento,
+          quantidade_parcelas: Number(renegociacaoParcelas),
+          juros_valor: Number(renegociacaoJuros || 0),
+          multa_valor: Number(renegociacaoMulta || 0),
+          desconto_valor: Number(renegociacaoDesconto || 0),
+          acrescimo_valor: Number(renegociacaoAcrescimo || 0),
+        },
+        empresaParam
+      )
       toast.success('Grupo renegociado com sucesso')
       setOpenRenegociacao(false)
       carregar()
@@ -290,9 +367,14 @@ const ContasAReceber = () => {
         <Typography variant="h6" sx={{ mb: 2 }}>
           Gerar Parcelamento
         </Typography>
-        {user?.empresa_id == null && (
+        {isMaster() && !empresaIdSelecionada && (
           <Alert severity="warning" sx={{ mb: 2 }}>
-            Acesse com um usuário vinculado a uma empresa (ou selecione a empresa no login) para criar e visualizar contas a receber apenas desse cadastro.
+            Selecione uma empresa na barra superior para criar e visualizar contas a receber apenas desse cadastro.
+          </Alert>
+        )}
+        {!isMaster() && user?.empresa_id == null && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Acesse com um usuário vinculado a uma empresa para criar e visualizar contas a receber.
           </Alert>
         )}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -324,7 +406,7 @@ const ContasAReceber = () => {
             InputLabelProps={{ shrink: true }}
           />
           <Autocomplete
-            options={usuarios}
+            options={clientesOpcoes}
             sx={{ minWidth: 280 }}
             getOptionLabel={(option) => `${option.nome} (${option.email})`}
             isOptionEqualToValue={(option, value) => option.id === value.id}
@@ -368,13 +450,13 @@ const ContasAReceber = () => {
             InputLabelProps={{ shrink: true }}
           />
           <Autocomplete
-            options={usuarios}
+            options={clientesOpcoes}
             sx={{ minWidth: 280 }}
             getOptionLabel={(option) => `${option.nome} (${option.email})`}
             isOptionEqualToValue={(option, value) => option.id === value.id}
-            value={usuarios.find((u) => String(u.id) === String(clienteUsuarioId)) || null}
+            value={clientesOpcoes.find((u) => String(u.id) === String(clienteUsuarioId)) || null}
             onChange={(_, value) => setClienteUsuarioId(value ? String(value.id) : '')}
-            renderInput={(params) => <TextField {...params} label="Cliente/Usuário (obrigatório)" />}
+            renderInput={(params) => <TextField {...params} label="Cliente (obrigatório)" />}
           />
           <Autocomplete
             options={campanhasNoFormulario}
@@ -387,7 +469,7 @@ const ContasAReceber = () => {
               <TextField
                 {...params}
                 label="Campanha/Evento"
-                helperText="Apenas campanhas da empresa do seu login"
+                helperText="Apenas campanhas da empresa selecionada no contexto atual"
               />
             )}
           />

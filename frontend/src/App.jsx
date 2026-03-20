@@ -32,6 +32,7 @@ import ContribuirPublico from './pages/ContribuirPublico'
 import RedirectLinkCurto from './pages/RedirectLinkCurto'
 import ContasAReceber from './pages/ContasAReceber'
 import ContasAPagar from './pages/ContasAPagar'
+import FinanceiroClientes from './pages/FinanceiroClientes'
 
 function App() {
   const { isAuthenticated, loading } = useAuth()
@@ -202,6 +203,14 @@ function App() {
             element={
               <PrivateRoute requireAdminOrMaster>
                 <ContasAReceber />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/financeiro/clientes"
+            element={
+              <PrivateRoute requireAdminOrMaster>
+                <FinanceiroClientes />
               </PrivateRoute>
             }
           />

@@ -93,6 +93,7 @@ export const Sidebar = () => {
 
   const financeiroItems = [
     { text: 'Contas a Receber', icon: <RequestPageIcon />, path: '/financeiro/contas-a-receber' },
+    { text: 'Clientes', icon: <PeopleIcon />, path: '/financeiro/clientes' },
     { text: 'Contas a Pagar', icon: <AccountBalanceWalletIcon />, path: '/financeiro/contas-a-pagar' },
   ]
 

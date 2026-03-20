@@ -16,6 +16,11 @@ import secrets
 router = APIRouter()
 
 
+def _is_master_user(user: Usuario) -> bool:
+    t = (getattr(user, "tipo_usuario_str", None) or getattr(user, "tipo_usuario", "") or "").lower()
+    return bool(getattr(user, "is_master", False)) or t == "master"
+
+
 def _table_exists(db: Session, table_name: str) -> bool:
     """Verifica se uma tabela existe no banco de dados"""
     try:
@@ -184,6 +189,10 @@ def obter_usuario(
 @router.post("", response_model=UsuarioResponse, status_code=status.HTTP_201_CREATED)
 def criar_usuario(
     usuario_data: UsuarioCreate,
+    empresa_id: Optional[int] = Query(
+        None,
+        description="ID da empresa (obrigatório para usuário master ao criar cadastro)",
+    ),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin)
 ):
@@ -217,6 +226,18 @@ def criar_usuario(
         **usuario_dict,
         senha_hash=senha_hash
     )
+    # Vincular empresa: master informa empresa_id na query; demais usam empresa do usuário logado
+    if _is_master_user(current_user):
+        if not empresa_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Informe empresa_id ao criar usuário (empresa selecionada no sistema).",
+            )
+        usuario.empresa_id = int(empresa_id)
+    else:
+        eid = getattr(current_user, "empresa_id", None)
+        if eid:
+            usuario.empresa_id = int(eid)
     
     db.add(usuario)
     db.commit()

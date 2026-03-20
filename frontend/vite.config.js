@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react'
 
 const FRONTEND_PORT = Number(process.env.FRONTEND_PORT || 8101)
 const BACKEND_PORT = Number(process.env.BACKEND_PORT || 8102)
-const APP_DOMAINS = (process.env.APP_DOMAINS ||
-  'gestfin.sistemasrbs.com.br,sinteepap.sistemasrbs.com.br,democontroltech.sistemasrbs.com.br,31.97.95.14,localhost,127.0.0.1,172.16.98.8')
+// Domínios para allowedHosts: defina APP_DOMAINS no .runtime.env (não fixar domínios de terceiros no repositório)
+const APP_DOMAINS = (process.env.APP_DOMAINS || 'localhost,127.0.0.1')
   .split(',')
   .map((h) => h.trim())
   .filter(Boolean)

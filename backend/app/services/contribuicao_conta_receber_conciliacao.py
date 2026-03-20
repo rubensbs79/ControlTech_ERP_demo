@@ -3,7 +3,7 @@ Integração entre conciliação de contribuição e contas a receber (baixa / n
 """
 from datetime import date
 from decimal import Decimal
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.models.conta_receber import ContaReceber
 from app.models.usuario import Usuario
 from app.services.conta_receber_finance_service import (
     criar_conta_receber_uma_parcela,
+    criar_conta_receber_multiplas_parcelas,
     registrar_recebimento_na_conta,
     usuario_elegivel_cliente_financeiro,
 )
@@ -31,6 +32,9 @@ def resolver_e_baixar_conta_receber_na_conciliacao(
     criar_novo_titulo: bool,
     omitir_movimentacao: bool,
     current_user: Usuario,
+    recorrencia_ativa: bool = False,
+    total_parcelas_titulo: int = 1,
+    vencimentos_demais_parcelas: Optional[List[date]] = None,
 ) -> Optional[str]:
     """
     Vincula (se necessário), cria título único (se necessário) e registra recebimento.
@@ -111,25 +115,52 @@ def resolver_e_baixar_conta_receber_na_conciliacao(
         contribuicao.conta_receber_id = cr.id
         target_conta = cr
 
-    # 3) Criar título único
+    # 3) Criar título (1 ou N parcelas)
     elif criar_novo_titulo:
         if campanha_id is None:
             raise HTTPException(
                 status_code=400,
                 detail="Defina a campanha/evento na contribuição para gerar um novo título.",
             )
-        obs = f"Gerado na conciliação da contribuição #{contribuicao.id}"
-        target_conta = criar_conta_receber_uma_parcela(
-            db=db,
-            empresa_id=int(empresa_id),
-            cliente_usuario_id=uid,
-            campanha_evento_id=int(campanha_id),
-            valor_total=valor_contrib,
-            data_emissao=date.today(),
-            primeiro_vencimento=data_pg,
-            observacao=obs,
-        )
-        contribuicao.conta_receber_id = target_conta.id
+        demais = list(vencimentos_demais_parcelas or [])
+        if recorrencia_ativa and total_parcelas_titulo >= 2:
+            if len(demais) != total_parcelas_titulo - 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Inconsistência entre total de parcelas e vencimentos informados.",
+                )
+            for v in demais:
+                if v < data_pg:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Cada vencimento futuro deve ser >= à data de pagamento da contribuição.",
+                    )
+            vencimentos_completos = [data_pg] + demais
+            obs = f"Gerado na conciliação da contribuição #{contribuicao.id} (recorrente {total_parcelas_titulo} parcelas)"
+            target_conta = criar_conta_receber_multiplas_parcelas(
+                db=db,
+                empresa_id=int(empresa_id),
+                cliente_usuario_id=uid,
+                campanha_evento_id=int(campanha_id),
+                valor_parcela=valor_contrib,
+                data_emissao=date.today(),
+                vencimentos=vencimentos_completos,
+                observacao=obs,
+            )
+            contribuicao.conta_receber_id = target_conta.id
+        else:
+            obs = f"Gerado na conciliação da contribuição #{contribuicao.id}"
+            target_conta = criar_conta_receber_uma_parcela(
+                db=db,
+                empresa_id=int(empresa_id),
+                cliente_usuario_id=uid,
+                campanha_evento_id=int(campanha_id),
+                valor_total=valor_contrib,
+                data_emissao=date.today(),
+                primeiro_vencimento=data_pg,
+                observacao=obs,
+            )
+            contribuicao.conta_receber_id = target_conta.id
     else:
         raise HTTPException(
             status_code=400,

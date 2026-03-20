@@ -719,6 +719,9 @@ def conciliar_contribuicao(
             conciliacao_data.criar_novo_titulo_contas_receber,
             conciliacao_data.omitir_movimentacao_contas_receber,
             current_user,
+            recorrencia_ativa=conciliacao_data.recorrencia_ativa,
+            total_parcelas_titulo=conciliacao_data.total_parcelas_titulo,
+            vencimentos_demais_parcelas=conciliacao_data.vencimentos_demais_parcelas,
         )
     except HTTPException:
         db.rollback()

@@ -20,6 +20,7 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  Divider,
 } from '@mui/material'
 import { contribuicaoService } from '../../services/contribuicaoService'
 import { toast } from 'react-toastify'
@@ -28,6 +29,16 @@ const fmtMoney = (v) => {
   const n = Number(v)
   if (Number.isNaN(n)) return v
   return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+/** ISO date YYYY-MM-DD + N meses (calendário) */
+function addMonthsIso(isoDateStr, monthsToAdd) {
+  if (!isoDateStr || typeof isoDateStr !== 'string') return ''
+  const [y, m, d] = isoDateStr.split('-').map(Number)
+  if (!y || !m || !d) return ''
+  const dt = new Date(y, m - 1 + monthsToAdd, d)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`
 }
 
 const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
@@ -40,9 +51,15 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
   /** 'existente' | 'novo' — só quando não há vínculo e não omitir */
   const [modoTitulo, setModoTitulo] = useState('existente')
   const [parcelaSelecionada, setParcelaSelecionada] = useState('')
+  const [recorrenciaAtiva, setRecorrenciaAtiva] = useState(false)
+  const [totalParcelas, setTotalParcelas] = useState(2)
+  /** vencimentos parcelas 2..N (strings YYYY-MM-DD) */
+  const [vencimentosFuturos, setVencimentosFuturos] = useState([])
 
   const jaVinculada = Boolean(contribuicao?.conta_receber_id)
   const campanhaId = contribuicao?.campanha_evento_id
+  const dataPagamento = contribuicao?.data_pagamento
+  const valorContrib = contribuicao?.valor
 
   useEffect(() => {
     if (!open || !contribuicao) return
@@ -52,7 +69,23 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
     setModoTitulo('existente')
     setParcelaSelecionada('')
     setParcelas([])
+    setRecorrenciaAtiva(false)
+    setTotalParcelas(2)
+    setVencimentosFuturos([])
   }, [open, contribuicao?.id])
+
+  // Ajusta tamanho do array de vencimentos quando total de parcelas muda
+  useEffect(() => {
+    if (!recorrenciaAtiva) return
+    const n = Math.max(2, Math.min(120, Number(totalParcelas) || 2))
+    const need = n - 1
+    setVencimentosFuturos((prev) => {
+      const next = [...prev]
+      while (next.length < need) next.push('')
+      if (next.length > need) next.length = need
+      return next
+    })
+  }, [recorrenciaAtiva, totalParcelas])
 
   useEffect(() => {
     if (!open || !contribuicao || jaVinculada || !campanhaId || status !== 'aprovado') {
@@ -82,6 +115,24 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
     }
   }, [open, contribuicao, jaVinculada, campanhaId, status])
 
+  const handlePreencherMensal = () => {
+    if (!dataPagamento) {
+      toast.error('Contribuição sem data de pagamento')
+      return
+    }
+    const base =
+      typeof dataPagamento === 'string'
+        ? dataPagamento.slice(0, 10)
+        : new Date(dataPagamento).toISOString().slice(0, 10)
+    const need = Math.max(0, Number(totalParcelas) - 1)
+    const out = []
+    for (let k = 1; k <= need; k += 1) {
+      out.push(addMonthsIso(base, k))
+    }
+    setVencimentosFuturos(out)
+    toast.success('Vencimentos sugeridos (mensal a partir da data de pagamento)')
+  }
+
   const montarPayload = () => {
     const base = {
       status,
@@ -94,6 +145,9 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
         ...base,
         omitir_movimentacao_contas_receber: false,
         criar_novo_titulo_contas_receber: false,
+        recorrencia_ativa: false,
+        total_parcelas_titulo: 1,
+        vencimentos_demais_parcelas: [],
       }
     }
     if (omitirFinanceiro) {
@@ -101,6 +155,9 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
         ...base,
         omitir_movimentacao_contas_receber: true,
         criar_novo_titulo_contas_receber: false,
+        recorrencia_ativa: false,
+        total_parcelas_titulo: 1,
+        vencimentos_demais_parcelas: [],
       }
     }
     if (modoTitulo === 'existente') {
@@ -113,16 +170,43 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
         conta_receber_id: Number(parcelaSelecionada),
         criar_novo_titulo_contas_receber: false,
         omitir_movimentacao_contas_receber: false,
+        recorrencia_ativa: false,
+        total_parcelas_titulo: 1,
+        vencimentos_demais_parcelas: [],
       }
     }
     if (!campanhaId) {
       toast.error('Defina campanha/evento na contribuição para gerar novo título')
       return null
     }
+
+    if (recorrenciaAtiva) {
+      const tp = Math.max(2, Math.min(120, Number(totalParcelas) || 2))
+      const need = tp - 1
+      const datas = vencimentosFuturos.slice(0, need)
+      for (let i = 0; i < need; i += 1) {
+        if (!datas[i] || String(datas[i]).trim() === '') {
+          toast.error(`Informe o vencimento da parcela ${i + 2}`)
+          return null
+        }
+      }
+      return {
+        ...base,
+        criar_novo_titulo_contas_receber: true,
+        omitir_movimentacao_contas_receber: false,
+        recorrencia_ativa: true,
+        total_parcelas_titulo: tp,
+        vencimentos_demais_parcelas: datas,
+      }
+    }
+
     return {
       ...base,
       criar_novo_titulo_contas_receber: true,
       omitir_movimentacao_contas_receber: false,
+      recorrencia_ativa: false,
+      total_parcelas_titulo: 1,
+      vencimentos_demais_parcelas: [],
     }
   }
 
@@ -142,7 +226,13 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
       onSalvar()
     } catch (error) {
       const d = error.response?.data?.detail
-      toast.error(typeof d === 'string' ? d : 'Erro ao conciliar contribuição')
+      if (typeof d === 'string') {
+        toast.error(d)
+      } else if (Array.isArray(d)) {
+        toast.error(d.map((x) => x.msg || x).join(' '))
+      } else {
+        toast.error('Erro ao conciliar contribuição')
+      }
     } finally {
       setLoading(false)
     }
@@ -153,8 +243,14 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
   const mostrarFinanceiro =
     status === 'aprovado' && !jaVinculada
 
+  const dataPgLabel =
+    dataPagamento &&
+    (typeof dataPagamento === 'string'
+      ? dataPagamento.slice(0, 10)
+      : new Date(dataPagamento).toLocaleDateString('pt-BR'))
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>Conciliar Contribuição</DialogTitle>
       <DialogContent>
         <Box sx={{ mt: 2 }}>
@@ -210,7 +306,10 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
                     <FormLabel component="legend">Contas a receber</FormLabel>
                     <RadioGroup
                       value={modoTitulo}
-                      onChange={(e) => setModoTitulo(e.target.value)}
+                      onChange={(e) => {
+                        setModoTitulo(e.target.value)
+                        setRecorrenciaAtiva(false)
+                      }}
                     >
                       <FormControlLabel
                         value="existente"
@@ -220,11 +319,90 @@ const ConciliacaoModal = ({ open, contribuicao, onClose, onSalvar }) => {
                       <FormControlLabel
                         value="novo"
                         control={<Radio />}
-                        label="Criar novo título (1 parcela) e baixar no ato"
+                        label="Criar novo título e baixar no ato (1ª parcela)"
                         disabled={!campanhaId}
                       />
                     </RadioGroup>
                   </FormControl>
+
+                  {modoTitulo === 'novo' && campanhaId && (
+                    <Box sx={{ mt: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Novo título
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Valor por parcela: <strong>{fmtMoney(valorContrib)}</strong> (mesmo valor da
+                        contribuição). A <strong>1ª parcela</strong> usa a data de pagamento{' '}
+                        {dataPgLabel ? `(${dataPgLabel})` : ''} e recebe a baixa desta conciliação.
+                      </Typography>
+                      <FormGroup>
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              checked={recorrenciaAtiva}
+                              onChange={(e) => setRecorrenciaAtiva(e.target.checked)}
+                            />
+                          }
+                          label="Haverá recorrência (demais parcelas futuras)"
+                        />
+                      </FormGroup>
+                      {recorrenciaAtiva && (
+                        <>
+                          <TextField
+                            margin="dense"
+                            label="Total de parcelas do título"
+                            type="number"
+                            fullWidth
+                            inputProps={{ min: 2, max: 120 }}
+                            value={totalParcelas}
+                            onChange={(e) =>
+                              setTotalParcelas(
+                                Math.max(2, Math.min(120, Number(e.target.value) || 2))
+                              )
+                            }
+                            helperText="Inclui a 1ª (baixada agora) e as futuras em aberto."
+                          />
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, alignItems: 'center' }}>
+                            <Button
+                              variant="outlined"
+                              size="small"
+                              onClick={handlePreencherMensal}
+                              disabled={!dataPagamento}
+                            >
+                              Preencher vencimentos (mensal)
+                            </Button>
+                            <Typography variant="caption" color="text.secondary">
+                              Sugere cada vencimento +1 mês a partir da data de pagamento.
+                            </Typography>
+                          </Box>
+                          <Divider sx={{ my: 2 }} />
+                          <Typography variant="subtitle2" gutterBottom>
+                            Vencimentos das parcelas futuras (2 a {totalParcelas})
+                          </Typography>
+                          {Array.from({ length: Math.max(0, Number(totalParcelas) - 1) }).map(
+                            (_, idx) => (
+                              <TextField
+                                key={idx}
+                                margin="dense"
+                                fullWidth
+                                type="date"
+                                label={`Parcela ${idx + 2} — vencimento`}
+                                InputLabelProps={{ shrink: true }}
+                                value={vencimentosFuturos[idx] || ''}
+                                onChange={(e) => {
+                                  const v = [...vencimentosFuturos]
+                                  v[idx] = e.target.value
+                                  setVencimentosFuturos(v)
+                                }}
+                                sx={{ mb: 1 }}
+                              />
+                            )
+                          )}
+                        </>
+                      )}
+                    </Box>
+                  )}
+
                   {modoTitulo === 'existente' && (
                     <FormControl fullWidth sx={{ mt: 2 }} disabled={loadingParcelas}>
                       <InputLabel id="parcela-select-label">Parcela</InputLabel>

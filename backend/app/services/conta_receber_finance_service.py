@@ -3,7 +3,7 @@ Operações de contas a receber reutilizáveis (ex.: conciliação de contribui�
 """
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional
+from typing import List, Optional
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -121,6 +121,74 @@ def criar_conta_receber_uma_parcela(
     db.add(conta)
     db.flush()
     return conta
+
+
+def criar_conta_receber_multiplas_parcelas(
+    db: Session,
+    empresa_id: int,
+    cliente_usuario_id: int,
+    campanha_evento_id: Optional[int],
+    valor_parcela: Decimal,
+    data_emissao: date,
+    vencimentos: List[date],
+    observacao: Optional[str] = None,
+) -> ContaReceber:
+    """
+    Cria um título com N parcelas (mesmo documento e grupo), mesmo valor em cada parcela.
+    Retorna a parcela 1 (para vínculo com a contribuição e baixa).
+    Sem commit.
+    """
+    if not vencimentos:
+        raise ValueError("Informe ao menos um vencimento (parcela 1).")
+    n = len(vencimentos)
+    valor_parcela = _q2(valor_parcela)
+    if valor_parcela <= Decimal("0.00"):
+        raise ValueError("valor_parcela deve ser > 0")
+
+    for i in range(1, n):
+        if vencimentos[i] < vencimentos[i - 1]:
+            raise ValueError("Vencimentos devem estar em ordem cronológica não decrescente.")
+
+    grupo_id = uuid4().hex[:12].upper()
+    base_doc = f"DOC-{date.today().strftime('%Y%m%d')}"
+    ultimo = (
+        db.query(ContaReceber)
+        .filter(
+            ContaReceber.empresa_id == empresa_id,
+            ContaReceber.documento_numero.like(f"{base_doc}%"),
+        )
+        .count()
+    )
+    documento_numero = f"{base_doc}-{ultimo + 1:04d}"
+
+    primeira: Optional[ContaReceber] = None
+    for i, venc in enumerate(vencimentos, start=1):
+        conta = ContaReceber(
+            empresa_id=empresa_id,
+            cliente_usuario_id=cliente_usuario_id,
+            campanha_evento_id=campanha_evento_id,
+            documento_numero=documento_numero,
+            parcelamento_grupo_id=grupo_id,
+            parcela_numero=i,
+            total_parcelas=n,
+            data_emissao=data_emissao,
+            data_vencimento=venc,
+            valor_original=valor_parcela,
+            valor_encargos=Decimal("0.00"),
+            valor_desconto=Decimal("0.00"),
+            valor_final=valor_parcela,
+            valor_aberto=valor_parcela,
+            status_operacional="ativo",
+            situacao_financeira="pendente",
+            observacao=observacao,
+        )
+        db.add(conta)
+        if i == 1:
+            primeira = conta
+    db.flush()
+    if not primeira:
+        raise RuntimeError("Falha ao criar parcelas")
+    return primeira
 
 
 def usuario_elegivel_cliente_financeiro(u: Usuario) -> bool:

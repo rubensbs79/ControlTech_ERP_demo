@@ -80,7 +80,8 @@ export const contribuicaoService = {
   },
   
   /**
-   * @param {object} payload - { status, observacoes?, conta_receber_id?, criar_novo_titulo_contas_receber?, omitir_movimentacao_contas_receber? }
+   * @param {object} payload - status, observacoes?, conta_receber_id?, criar_novo_titulo_contas_receber?,
+   *   omitir_movimentacao_contas_receber?, recorrencia_ativa?, total_parcelas_titulo?, vencimentos_demais_parcelas? (ISO date[])
    */
   conciliar: async (id, payload) => {
     const response = await api.post(`/contribuicoes/${id}/conciliar`, payload)

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
-from typing import Optional
+from typing import List, Optional
 from datetime import date, datetime
 from decimal import Decimal
 from app.models.contribuicao import StatusContribuicao
@@ -33,11 +33,29 @@ class ContribuicaoConciliar(BaseModel):
     criar_novo_titulo_contas_receber: bool = False
     """Aprovar sem movimentar contas a receber (fluxo antigo)."""
     omitir_movimentacao_contas_receber: bool = False
+    """Criar título com N parcelas (mesmo valor); só com criar novo título; 1ª baixada na conciliação."""
+    recorrencia_ativa: bool = False
+    total_parcelas_titulo: int = Field(1, ge=1, le=120)
+    """Vencimentos das parcelas 2..N (a 1ª usa a data de pagamento da contribuição)."""
+    vencimentos_demais_parcelas: List[date] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def validate_observacoes_reprovacao(self):
-        if self.status == StatusContribuicao.REPROVADO and not (self.observacoes and str(self.observacoes).strip()):
-            raise ValueError("Observações são obrigatórias ao reprovar uma contribuição")
+    def validate_conciliacao(self):
+        if self.status == StatusContribuicao.REPROVADO:
+            if not (self.observacoes and str(self.observacoes).strip()):
+                raise ValueError("Observações são obrigatórias ao reprovar uma contribuição")
+            return self
+        if self.recorrencia_ativa:
+            if not self.criar_novo_titulo_contas_receber:
+                raise ValueError("Recorrência só se aplica ao criar novo título.")
+            if self.omitir_movimentacao_contas_receber:
+                raise ValueError("Recorrência não combina com omitir movimentação financeira.")
+            if self.total_parcelas_titulo < 2:
+                raise ValueError("Com recorrência ativa, informe pelo menos 2 parcelas no total.")
+            if len(self.vencimentos_demais_parcelas) != self.total_parcelas_titulo - 1:
+                raise ValueError(
+                    "Informe um vencimento futuro para cada parcela adicional (total de parcelas − 1)."
+                )
         return self
 
 

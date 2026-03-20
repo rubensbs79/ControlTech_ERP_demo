@@ -30,6 +30,7 @@ class ContaReceber(Base):
     updated_at = Column(TIMESTAMP, server_default=func.now(), onupdate=func.now())
 
     empresa = relationship("Sindicato", foreign_keys=[empresa_id], lazy="select")
+    # Cliente financeiro = mesmo cadastro de usuário (usuarios.id); sem tabela "clientes" separada
     cliente = relationship("Usuario", foreign_keys=[cliente_usuario_id], lazy="select")
     campanha_evento = relationship("CampanhaEvento", foreign_keys=[campanha_evento_id], lazy="select")
     recebimentos = relationship(

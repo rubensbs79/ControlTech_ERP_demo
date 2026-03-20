@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -23,6 +24,7 @@ import { Loading } from '../components/common/Loading'
 import UsuarioForm from '../components/usuarios/UsuarioForm'
 import { useAuth } from '../context/AuthContext'
 import { useSindicato } from '../context/SindicatoContext'
+import { filtrarUsuariosClientesFinanceiros } from '../utils/clienteFinanceiro'
 
 const FinanceiroClientes = () => {
   const { isMaster, user } = useAuth()
@@ -39,12 +41,12 @@ const FinanceiroClientes = () => {
     return user?.empresa_id != null ? Number(user.empresa_id) : null
   }, [isMaster, user?.empresa_id, empresaIdSelecionada])
 
-  const clientes = useMemo(() => {
-    return (todos || []).filter((u) => {
-      const t = (u.tipo_usuario || u.tipo_usuario_str || '').toLowerCase()
-      return t === 'comum' && Number(u.empresa_id) === Number(empresaContextoId)
-    })
-  }, [todos, empresaContextoId])
+  const clientes = useMemo(
+    () => filtrarUsuariosClientesFinanceiros(todos, empresaContextoId),
+    [todos, empresaContextoId]
+  )
+
+  const somenteClienteNoForm = !editando || (String(editando.tipo_usuario || '').toLowerCase() === 'comum')
 
   const carregar = useCallback(async () => {
     if (empresaContextoId == null) {
@@ -123,7 +125,9 @@ const FinanceiroClientes = () => {
         </Button>
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Cadastro de pessoas com perfil <strong>comum</strong> vinculadas à empresa do contexto atual (contas a receber e cobranças).
+        <strong>Vínculo:</strong> não existe cadastro separado de &quot;cliente&quot;: a cobrança aponta para o mesmo usuário da empresa
+        (comum, admin ou gerente). O perfil master não entra como devedor. <strong>Novo cliente</strong> cria usuário com perfil comum;
+        para alterar admin/gerente, use <strong>Ver / editar</strong> aqui ou a tela Usuários.
       </Typography>
 
       <Paper>
@@ -135,6 +139,7 @@ const FinanceiroClientes = () => {
               <TableHead>
                 <TableRow>
                   <TableCell>Nome</TableCell>
+                  <TableCell>Perfil</TableCell>
                   <TableCell>CPF</TableCell>
                   <TableCell>Email</TableCell>
                   <TableCell>Telefone</TableCell>
@@ -144,14 +149,17 @@ const FinanceiroClientes = () => {
               <TableBody>
                 {clientes.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5}>
-                      Nenhum cliente encontrado para esta empresa. Cadastre um novo ou verifique se existem usuários com perfil &quot;comum&quot;.
+                    <TableCell colSpan={6}>
+                      Nenhum usuário elegível para esta empresa. Cadastre um novo cliente (perfil comum) ou verifique usuários vinculados à empresa.
                     </TableCell>
                   </TableRow>
                 )}
                 {clientes.map((c) => (
                   <TableRow key={c.id} hover>
                     <TableCell>{c.nome}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={(c.tipo_usuario || c.tipo_usuario_str || '—').toString()} />
+                    </TableCell>
                     <TableCell>{formatCPF(c.cpf)}</TableCell>
                     <TableCell>{c.email}</TableCell>
                     <TableCell>{formatPhone(c.telefone)}</TableCell>
@@ -169,14 +177,20 @@ const FinanceiroClientes = () => {
       </Paper>
 
       <Dialog open={openForm} onClose={handleFecharForm} maxWidth="md" fullWidth>
-        <DialogTitle>{editando ? 'Editar cliente' : 'Novo cliente'}</DialogTitle>
+        <DialogTitle>
+          {!editando && 'Novo cliente (perfil comum)'}
+          {editando &&
+            (String(editando.tipo_usuario || '').toLowerCase() === 'comum'
+              ? 'Editar cliente'
+              : 'Editar cadastro de usuário')}
+        </DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>
             <UsuarioForm
               usuario={editando}
               onSalvar={handleSalvo}
               onCancelar={handleFecharForm}
-              somenteCliente
+              somenteCliente={somenteClienteNoForm}
               empresaIdClasses={empresaContextoId}
             />
           </Box>

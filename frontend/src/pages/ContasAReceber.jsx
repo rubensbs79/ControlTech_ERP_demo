@@ -23,6 +23,7 @@ import { contaReceberService } from '../services/contaReceberService'
 import { usuarioService } from '../services/usuarioService'
 import { campanhaEventoService } from '../services/campanhaEventoService'
 import { formatCurrency, formatDate } from '../utils/formatters'
+import { filtrarUsuariosClientesFinanceiros } from '../utils/clienteFinanceiro'
 import { useAuth } from '../context/AuthContext'
 import { useSindicato } from '../context/SindicatoContext'
 
@@ -93,14 +94,10 @@ const ContasAReceber = () => {
     return user?.empresa_id != null ? Number(user.empresa_id) : null
   }, [isMaster, user?.empresa_id, empresaIdSelecionada])
 
-  const clientesOpcoes = useMemo(() => {
-    if (empresaContextoId == null) return []
-    return (usuarios || []).filter((u) => {
-      const t = (u.tipo_usuario || u.tipo_usuario_str || '').toLowerCase()
-      if (t !== 'comum') return false
-      return Number(u.empresa_id) === Number(empresaContextoId)
-    })
-  }, [usuarios, empresaContextoId])
+  const clientesOpcoes = useMemo(
+    () => filtrarUsuariosClientesFinanceiros(usuarios, empresaContextoId),
+    [usuarios, empresaContextoId]
+  )
 
   const carregar = async () => {
     if (isMaster() && !empresaIdSelecionada) {
@@ -408,7 +405,9 @@ const ContasAReceber = () => {
           <Autocomplete
             options={clientesOpcoes}
             sx={{ minWidth: 280 }}
-            getOptionLabel={(option) => `${option.nome} (${option.email})`}
+            getOptionLabel={(option) =>
+              `${option.nome} (${option.tipo_usuario || option.tipo_usuario_str || '—'}) · ${option.email}`
+            }
             isOptionEqualToValue={(option, value) => option.id === value.id}
             value={filtroCliente}
             onChange={(_, value) => setFiltroCliente(value)}
@@ -452,7 +451,9 @@ const ContasAReceber = () => {
           <Autocomplete
             options={clientesOpcoes}
             sx={{ minWidth: 280 }}
-            getOptionLabel={(option) => `${option.nome} (${option.email})`}
+            getOptionLabel={(option) =>
+              `${option.nome} (${option.tipo_usuario || option.tipo_usuario_str || '—'}) · ${option.email}`
+            }
             isOptionEqualToValue={(option, value) => option.id === value.id}
             value={clientesOpcoes.find((u) => String(u.id) === String(clienteUsuarioId)) || null}
             onChange={(_, value) => setClienteUsuarioId(value ? String(value.id) : '')}

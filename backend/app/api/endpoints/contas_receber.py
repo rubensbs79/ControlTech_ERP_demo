@@ -43,6 +43,16 @@ def _apply_empresa_scope(query, current_user: Usuario, empresa_id_contexto: Opti
     return query.filter(ContaReceber.id == -1)
 
 
+def _usuario_elegivel_cliente_financeiro(u: Usuario) -> bool:
+    """Cliente em AR = usuário da empresa; master não pode ser devedor neste fluxo."""
+    if getattr(u, "is_master", False):
+        return False
+    t = (u.tipo_usuario_str or "").lower()
+    if t == "master":
+        return False
+    return True
+
+
 def _resolve_empresa_id_operacao(current_user: Usuario, empresa_id_request: Optional[int]) -> int:
     """Criação de títulos: admin usa empresa do cadastro; master deve enviar empresa_id (seleção no sistema)."""
     if _is_master_user(current_user):
@@ -169,6 +179,11 @@ def criar_contas_receber(
         raise HTTPException(
             status_code=400,
             detail="Cliente pertence a outra empresa; selecione um cliente da sua empresa.",
+        )
+    if not _usuario_elegivel_cliente_financeiro(cliente):
+        raise HTTPException(
+            status_code=400,
+            detail="Perfil master não pode ser cliente em contas a receber; escolha um usuário da empresa (comum, admin, gerente, etc.).",
         )
 
     if payload.campanha_evento_id is not None:

@@ -26,7 +26,7 @@ class ContribuicaoUpdate(BaseModel):
 
 class ContribuicaoConciliar(BaseModel):
     status: StatusContribuicao = Field(..., description="Status: aprovado ou reprovado")
-    observacoes: Optional[str] = Field(None, min_length=1)
+    observacoes: Optional[str] = Field(default=None, description="Obrigatória ao reprovar")
     """Parcela existente para vincular e baixar (se a contribuição ainda não tiver vínculo)."""
     conta_receber_id: Optional[int] = None
     """Se não houver vínculo e nenhuma parcela selecionada, cria título 1/1 e baixa."""

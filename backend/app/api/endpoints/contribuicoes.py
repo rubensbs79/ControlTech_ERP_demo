@@ -763,7 +763,8 @@ def conciliar_contribuicao(
                     recibo_buffer=recibo_buffer,
                     data_contribuicao=data_contrib_formatada,
                     valor_contribuicao=valor_formatado,
-                    nome_empresa=sindicato.nome_fantasia or sindicato.razao_social
+                    nome_empresa=sindicato.nome_fantasia or sindicato.razao_social,
+                    referencia_contas_receber=ref_pdf,
                 )
         except Exception as e:
             # Log do erro mas não falhar a aprovação

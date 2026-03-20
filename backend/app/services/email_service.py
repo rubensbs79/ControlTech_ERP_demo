@@ -301,7 +301,8 @@ def enviar_email_recibo_contribuicao(
     recibo_buffer: io.BytesIO,
     data_contribuicao: str,
     valor_contribuicao: str,
-    nome_empresa: str
+    nome_empresa: str,
+    referencia_contas_receber: Optional[str] = None,
 ) -> bool:
     """Envia email com recibo de contribuição anexado"""
     config = obter_config_smtp(db)
@@ -311,6 +312,13 @@ def enviar_email_recibo_contribuicao(
     
     assunto = f"Recibo de Contribuição - {nome_empresa}"
     
+    ref_html = ""
+    ref_txt = ""
+    if referencia_contas_receber and str(referencia_contas_receber).strip():
+        ref_esc = str(referencia_contas_receber).strip()
+        ref_html = f"<p><strong>Contas a receber:</strong> {ref_esc}</p>"
+        ref_txt = f"\n\nContas a receber: {ref_esc}\n"
+
     corpo_html = f"""
     <html>
       <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
@@ -323,6 +331,7 @@ def enviar_email_recibo_contribuicao(
             <li>Data: {data_contribuicao}</li>
             <li>Valor: {valor_contribuicao}</li>
           </ul>
+          {ref_html}
           <p>Você pode visualizar e imprimir o recibo através do arquivo PDF em anexo.</p>
           <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
           <p style="font-size: 12px; color: #999;">Este é um email automático, por favor não responda.</p>
@@ -341,7 +350,7 @@ def enviar_email_recibo_contribuicao(
     Detalhes da contribuição:
     - Data: {data_contribuicao}
     - Valor: {valor_contribuicao}
-    
+    {ref_txt}
     Você pode visualizar e imprimir o recibo através do arquivo PDF em anexo.
     """
     

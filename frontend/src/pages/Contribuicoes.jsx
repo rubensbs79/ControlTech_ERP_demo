@@ -117,9 +117,15 @@ const Contribuicoes = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const handleConciliar = (contribuicao) => {
-    setContribuicaoSelecionada(contribuicao)
-    setOpenConciliacao(true)
+  const handleConciliar = async (contribuicao) => {
+    try {
+      const completa = await contribuicaoService.buscar(contribuicao.id)
+      setContribuicaoSelecionada(completa)
+      setOpenConciliacao(true)
+    } catch (error) {
+      console.error('Erro ao carregar contribuição:', error)
+      toast.error('Erro ao abrir conciliação')
+    }
   }
 
   const handleConciliacaoSalva = () => {
@@ -227,6 +233,7 @@ const Contribuicoes = () => {
               <TableCell>Usuário</TableCell>
               <TableCell>Categoria</TableCell>
               <TableCell>Campanha/Evento</TableCell>
+              <TableCell>Conta a receber</TableCell>
               <TableCell>Valor</TableCell>
               <TableCell>Data Pagamento</TableCell>
               <TableCell>Status</TableCell>
@@ -239,6 +246,18 @@ const Contribuicoes = () => {
                 <TableCell>{contrib.usuario?.nome || 'N/A'}</TableCell>
                 <TableCell>{contrib.categoria?.nome || 'N/A'}</TableCell>
                 <TableCell>{contrib.campanha_evento?.nome || 'N/A'}</TableCell>
+                <TableCell>
+                  {contrib.conta_receber ? (
+                    <Typography variant="body2" component="span" title={contrib.conta_receber.documento_numero}>
+                      {contrib.conta_receber.documento_numero} ({contrib.conta_receber.parcela_numero}/
+                      {contrib.conta_receber.total_parcelas})
+                    </Typography>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      —
+                    </Typography>
+                  )}
+                </TableCell>
                 <TableCell>{formatCurrency(contrib.valor)}</TableCell>
                 <TableCell>{formatDate(contrib.data_pagamento)}</TableCell>
                 <TableCell>

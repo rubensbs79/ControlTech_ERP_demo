@@ -126,7 +126,8 @@ def gerar_recibo_contribuicao(
     cnpj_empresa: str,
     endereco_empresa: str,
     data_emissao: Optional[date] = None,
-    logo_path: Optional[str] = None
+    logo_path: Optional[str] = None,
+    referencia_contas_receber: Optional[str] = None,
 ) -> io.BytesIO:
     """
     Gera recibo de contribuição em PDF conforme modelo especificado
@@ -276,6 +277,15 @@ def gerar_recibo_contribuicao(
     """
     
     elements.append(Paragraph(texto_recibo, normal_style))
+    if referencia_contas_receber and str(referencia_contas_receber).strip():
+        ref = str(referencia_contas_receber).strip().replace("&", "&amp;").replace("<", "&lt;")
+        elements.append(Spacer(1, 0.4 * cm))
+        elements.append(
+            Paragraph(
+                f"<b>Referência — contas a receber:</b> {ref}",
+                normal_style,
+            )
+        )
     elements.append(Spacer(1, 2*cm))
     
     # Informações da empresa

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional
 from datetime import date, datetime
 from decimal import Decimal
@@ -27,12 +27,18 @@ class ContribuicaoUpdate(BaseModel):
 class ContribuicaoConciliar(BaseModel):
     status: StatusContribuicao = Field(..., description="Status: aprovado ou reprovado")
     observacoes: Optional[str] = Field(None, min_length=1)
+    """Parcela existente para vincular e baixar (se a contribuição ainda não tiver vínculo)."""
+    conta_receber_id: Optional[int] = None
+    """Se não houver vínculo e nenhuma parcela selecionada, cria título 1/1 e baixa."""
+    criar_novo_titulo_contas_receber: bool = False
+    """Aprovar sem movimentar contas a receber (fluxo antigo)."""
+    omitir_movimentacao_contas_receber: bool = False
 
-    @validator('observacoes')
-    def validate_observacoes_reprovacao(cls, v, values):
-        if values.get('status') == StatusContribuicao.REPROVADO and not v:
-            raise ValueError('Observações são obrigatórias ao reprovar uma contribuição')
-        return v
+    @model_validator(mode="after")
+    def validate_observacoes_reprovacao(self):
+        if self.status == StatusContribuicao.REPROVADO and not (self.observacoes and str(self.observacoes).strip()):
+            raise ValueError("Observações são obrigatórias ao reprovar uma contribuição")
+        return self
 
 
 class UsuarioSimple(BaseModel):

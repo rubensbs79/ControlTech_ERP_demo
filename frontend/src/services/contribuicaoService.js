@@ -79,11 +79,11 @@ export const contribuicaoService = {
     await api.delete(`/contribuicoes/${id}`)
   },
   
-  conciliar: async (id, status, observacoes = null) => {
-    const response = await api.post(`/contribuicoes/${id}/conciliar`, {
-      status,
-      observacoes,
-    })
+  /**
+   * @param {object} payload - { status, observacoes?, conta_receber_id?, criar_novo_titulo_contas_receber?, omitir_movimentacao_contas_receber? }
+   */
+  conciliar: async (id, payload) => {
+    const response = await api.post(`/contribuicoes/${id}/conciliar`, payload)
     return response.data
   },
 }

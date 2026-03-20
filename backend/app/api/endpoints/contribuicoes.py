@@ -24,6 +24,10 @@ from app.services.file_service import save_upload_file, delete_file
 from app.services.log_service import criar_log_exclusao_contribuicao
 from app.services.log_alteracao_service import criar_log_alteracao_contribuicao
 from app.services.recibo_service import gerar_recibo_contribuicao
+from app.services.contribuicao_conta_receber_conciliacao import (
+    resolver_e_baixar_conta_receber_na_conciliacao,
+    texto_referencia_recibo_para_contribuicao,
+)
 from app.services.email_service import enviar_email_recibo_contribuicao
 from fastapi.responses import StreamingResponse
 import io
@@ -689,20 +693,51 @@ def conciliar_contribuicao(
     # Validar observações para reprovação
     if conciliacao_data.status == StatusContribuicao.REPROVADO and not conciliacao_data.observacoes:
         raise HTTPException(status_code=400, detail="Observações são obrigatórias ao reprovar")
-    
-    contribuicao.status = conciliacao_data.status.value
+
+    if conciliacao_data.status == StatusContribuicao.REPROVADO:
+        contribuicao.status = conciliacao_data.status.value
+        contribuicao.observacoes = conciliacao_data.observacoes or contribuicao.observacoes
+        contribuicao.conciliado_por = current_user.id
+        contribuicao.data_conciliacao = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(contribuicao)
+        contribuicao = db.query(Contribuicao).options(
+            joinedload(Contribuicao.usuario),
+            joinedload(Contribuicao.categoria),
+            joinedload(Contribuicao.campanha_evento),
+            joinedload(Contribuicao.conta_receber),
+        ).filter(Contribuicao.id == contribuicao_id).first()
+        return contribuicao
+
+    # Aprovação: movimenta contas a receber antes de gravar status (um único commit)
+    ref_texto_ar = None
+    try:
+        ref_texto_ar = resolver_e_baixar_conta_receber_na_conciliacao(
+            db,
+            contribuicao,
+            conciliacao_data.conta_receber_id,
+            conciliacao_data.criar_novo_titulo_contas_receber,
+            conciliacao_data.omitir_movimentacao_contas_receber,
+            current_user,
+        )
+    except HTTPException:
+        db.rollback()
+        raise
+
+    contribuicao.status = StatusContribuicao.APROVADO.value
     contribuicao.observacoes = conciliacao_data.observacoes or contribuicao.observacoes
     contribuicao.conciliado_por = current_user.id
     contribuicao.data_conciliacao = datetime.now(timezone.utc)
-    
+
     db.commit()
     db.refresh(contribuicao)
-    
+
     # Se aprovada, gerar e enviar recibo por email
     if contribuicao.status == StatusContribuicao.APROVADO.value:
         try:
             sindicato = db.query(Sindicato).first()
             if sindicato and contribuicao.usuario:
+                ref_pdf = ref_texto_ar or texto_referencia_recibo_para_contribuicao(contribuicao, db)
                 # Gerar recibo
                 recibo_buffer = gerar_recibo_contribuicao(
                     nome_contribuinte=contribuicao.usuario.nome,
@@ -713,7 +748,8 @@ def conciliar_contribuicao(
                     cnpj_empresa=sindicato.cnpj,
                     endereco_empresa=sindicato.endereco,
                     data_emissao=contribuicao.data_conciliacao.date() if contribuicao.data_conciliacao else None,
-                    logo_path=sindicato.logomarca_path
+                    logo_path=sindicato.logomarca_path,
+                    referencia_contas_receber=ref_pdf,
                 )
                 
                 # Enviar email com recibo
@@ -782,6 +818,7 @@ def obter_recibo_contribuicao(
     if not contribuicao.usuario:
         raise HTTPException(status_code=404, detail="Dados do contribuinte não encontrados")
     
+    ref_pdf = texto_referencia_recibo_para_contribuicao(contribuicao, db)
     # Gerar recibo
     recibo_buffer = gerar_recibo_contribuicao(
         nome_contribuinte=contribuicao.usuario.nome,
@@ -792,7 +829,8 @@ def obter_recibo_contribuicao(
         cnpj_empresa=sindicato.cnpj,
         endereco_empresa=sindicato.endereco,
         data_emissao=contribuicao.data_conciliacao.date() if contribuicao.data_conciliacao else None,
-        logo_path=sindicato.logomarca_path
+        logo_path=sindicato.logomarca_path,
+        referencia_contas_receber=ref_pdf,
     )
     
     nome_arquivo = f"recibo_contribuicao_{contribuicao.id}_{contribuicao.data_pagamento.strftime('%Y%m%d')}.pdf"

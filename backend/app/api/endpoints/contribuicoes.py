@@ -172,10 +172,12 @@ def listar_contas_receber_para_vinculo(
     """Parcelas em aberto do mesmo cliente e mesma campanha para vincular à nova contribuição."""
     cliente_id = current_user.id
     if usuario_id is not None:
-        if current_user.tipo_usuario_str != "admin" and not getattr(current_user, "is_master", False):
+        tq = (current_user.tipo_usuario_str or "").lower()
+        is_master_q = getattr(current_user, "is_master", False) or tq == "master"
+        if tq != "admin" and not is_master_q:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Apenas administradores podem consultar parcelas de outro usuário",
+                detail="Apenas administradores ou master podem consultar parcelas de outro usuário",
             )
         cliente_id = usuario_id
 
@@ -291,19 +293,20 @@ async def criar_contribuicao(
 ):
     """Criar nova contribuição
     
-    Se usuario_id for fornecido e o usuário atual for admin, a contribuição será vinculada ao usuario_id.
+    Se usuario_id for fornecido e o usuário atual for admin ou master, a contribuição será vinculada ao usuario_id.
     Caso contrário, será vinculada ao usuário atual.
     """
     # Determinar o usuário da contribuição
-    # Se usuario_id foi fornecido e o usuário atual é admin, usar o usuario_id fornecido
-    # Caso contrário, usar o current_user.id
-    is_admin = current_user.tipo_usuario_str == "admin"
-    
+    tipo = (current_user.tipo_usuario_str or "").lower()
+    is_master = getattr(current_user, "is_master", False) or tipo == "master"
+    is_admin = tipo == "admin"
+    pode_cadastrar_para_outro = is_admin or is_master
+
     if usuario_id is not None:
-        if not is_admin:
+        if not pode_cadastrar_para_outro:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Apenas administradores podem cadastrar contribuições para outros usuários"
+                detail="Apenas administradores ou usuário master podem cadastrar contribuições para outros usuários",
             )
         
         # Validar se o usuário existe e está ativo
@@ -744,9 +747,10 @@ def obter_recibo_contribuicao(
     if contribuicao.status != StatusContribuicao.APROVADO.value:
         raise HTTPException(status_code=400, detail="Recibo disponível apenas para contribuições aprovadas")
     
-    # Verificar permissão: usuário só pode ver seu próprio recibo, admin pode ver qualquer
+    # Verificar permissão: contribuinte vê o próprio; admin/master podem ver qualquer
     tipo_usuario = current_user.tipo_usuario_str.lower() if current_user.tipo_usuario_str else ""
-    if tipo_usuario != "admin" and contribuicao.usuario_id != current_user.id:
+    is_master_recibo = getattr(current_user, "is_master", False) or tipo_usuario == "master"
+    if tipo_usuario != "admin" and not is_master_recibo and contribuicao.usuario_id != current_user.id:
         raise HTTPException(status_code=403, detail="Você não tem permissão para acessar este recibo")
     
     # Carregar dados do sindicato

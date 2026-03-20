@@ -303,6 +303,7 @@ def enviar_email_recibo_contribuicao(
     valor_contribuicao: str,
     nome_empresa: str,
     referencia_contas_receber: Optional[str] = None,
+    referencia_tabela_ar: Optional[dict] = None,
 ) -> bool:
     """Envia email com recibo de contribuição anexado"""
     config = obter_config_smtp(db)
@@ -312,9 +313,17 @@ def enviar_email_recibo_contribuicao(
     
     assunto = f"Recibo de Contribuição - {nome_empresa}"
     
+    from app.services.recibo_service import (
+        email_html_referencia_tabela_ar,
+        email_texto_referencia_tabela_ar,
+    )
+
     ref_html = ""
     ref_txt = ""
-    if referencia_contas_receber and str(referencia_contas_receber).strip():
+    if referencia_tabela_ar:
+        ref_html = email_html_referencia_tabela_ar(referencia_tabela_ar)
+        ref_txt = "\n\n" + email_texto_referencia_tabela_ar(referencia_tabela_ar) + "\n"
+    elif referencia_contas_receber and str(referencia_contas_receber).strip():
         ref_esc = str(referencia_contas_receber).strip()
         ref_html = f"<p><strong>Contas a receber:</strong> {ref_esc}</p>"
         ref_txt = f"\n\nContas a receber: {ref_esc}\n"

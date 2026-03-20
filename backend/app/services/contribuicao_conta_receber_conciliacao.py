@@ -35,13 +35,13 @@ def resolver_e_baixar_conta_receber_na_conciliacao(
     recorrencia_ativa: bool = False,
     total_parcelas_titulo: int = 1,
     vencimentos_demais_parcelas: Optional[List[date]] = None,
-) -> Optional[str]:
+) -> None:
     """
-    Vincula (se necessário), cria título único (se necessário) e registra recebimento.
-    Retorna texto para o recibo ou None se omitido.
+    Vincula (se necessário), cria título (parcelas) e registra recebimento na 1ª parcela.
+    Retorna None (referência ao PDF é montada em montar_referencia_tabela_conta_receber).
     """
     if omitir_movimentacao:
-        return None
+        return
 
     empresa_id = contribuicao.empresa_id
     if not empresa_id:
@@ -181,27 +181,3 @@ def resolver_e_baixar_conta_receber_na_conciliacao(
     )
 
     db.refresh(target_conta)
-    return texto_referencia_recibo_para_conta(target_conta)
-
-
-def texto_referencia_recibo_para_conta(conta: ContaReceber) -> str:
-    """Texto único para PDF de recibo e e-mail."""
-    doc = conta.documento_numero
-    p = conta.parcela_numero
-    t = conta.total_parcelas
-    return f"Conta a receber {doc}, parcela {p}/{t}. Baixa registrada na conciliação."
-
-
-def texto_referencia_recibo_para_contribuicao(
-    contribuicao: Contribuicao,
-    db: Session,
-) -> Optional[str]:
-    """Texto para PDF do recibo quando já existe parcela vinculada (ex.: download)."""
-    if not contribuicao.conta_receber_id:
-        return None
-    cr = getattr(contribuicao, "conta_receber", None)
-    if cr is None:
-        cr = db.query(ContaReceber).filter(ContaReceber.id == contribuicao.conta_receber_id).first()
-    if not cr:
-        return None
-    return texto_referencia_recibo_para_conta(cr)

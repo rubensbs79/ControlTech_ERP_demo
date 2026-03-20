@@ -23,10 +23,12 @@ from app.models.campanha_evento import CampanhaEvento
 from app.services.file_service import save_upload_file, delete_file
 from app.services.log_service import criar_log_exclusao_contribuicao
 from app.services.log_alteracao_service import criar_log_alteracao_contribuicao
-from app.services.recibo_service import gerar_recibo_contribuicao
+from app.services.recibo_service import (
+    gerar_recibo_contribuicao,
+    montar_referencia_tabela_conta_receber,
+)
 from app.services.contribuicao_conta_receber_conciliacao import (
     resolver_e_baixar_conta_receber_na_conciliacao,
-    texto_referencia_recibo_para_contribuicao,
 )
 from app.services.email_service import enviar_email_recibo_contribuicao
 from fastapi.responses import StreamingResponse
@@ -710,9 +712,8 @@ def conciliar_contribuicao(
         return contribuicao
 
     # Aprovação: movimenta contas a receber antes de gravar status (um único commit)
-    ref_texto_ar = None
     try:
-        ref_texto_ar = resolver_e_baixar_conta_receber_na_conciliacao(
+        resolver_e_baixar_conta_receber_na_conciliacao(
             db,
             contribuicao,
             conciliacao_data.conta_receber_id,
@@ -740,7 +741,13 @@ def conciliar_contribuicao(
         try:
             sindicato = db.query(Sindicato).first()
             if sindicato and contribuicao.usuario:
-                ref_pdf = ref_texto_ar or texto_referencia_recibo_para_contribuicao(contribuicao, db)
+                ref_tabela = None
+                if contribuicao.conta_receber_id:
+                    ref_tabela = montar_referencia_tabela_conta_receber(
+                        db,
+                        contribuicao.conta_receber_id,
+                        contribuicao.data_pagamento,
+                    )
                 # Gerar recibo
                 recibo_buffer = gerar_recibo_contribuicao(
                     nome_contribuinte=contribuicao.usuario.nome,
@@ -752,7 +759,7 @@ def conciliar_contribuicao(
                     endereco_empresa=sindicato.endereco,
                     data_emissao=contribuicao.data_conciliacao.date() if contribuicao.data_conciliacao else None,
                     logo_path=sindicato.logomarca_path,
-                    referencia_contas_receber=ref_pdf,
+                    referencia_tabela_ar=ref_tabela,
                 )
                 
                 # Enviar email com recibo
@@ -767,7 +774,7 @@ def conciliar_contribuicao(
                     data_contribuicao=data_contrib_formatada,
                     valor_contribuicao=valor_formatado,
                     nome_empresa=sindicato.nome_fantasia or sindicato.razao_social,
-                    referencia_contas_receber=ref_pdf,
+                    referencia_tabela_ar=ref_tabela,
                 )
         except Exception as e:
             # Log do erro mas não falhar a aprovação
@@ -822,7 +829,13 @@ def obter_recibo_contribuicao(
     if not contribuicao.usuario:
         raise HTTPException(status_code=404, detail="Dados do contribuinte não encontrados")
     
-    ref_pdf = texto_referencia_recibo_para_contribuicao(contribuicao, db)
+    ref_tabela = None
+    if contribuicao.conta_receber_id:
+        ref_tabela = montar_referencia_tabela_conta_receber(
+            db,
+            contribuicao.conta_receber_id,
+            contribuicao.data_pagamento,
+        )
     # Gerar recibo
     recibo_buffer = gerar_recibo_contribuicao(
         nome_contribuinte=contribuicao.usuario.nome,
@@ -834,7 +847,7 @@ def obter_recibo_contribuicao(
         endereco_empresa=sindicato.endereco,
         data_emissao=contribuicao.data_conciliacao.date() if contribuicao.data_conciliacao else None,
         logo_path=sindicato.logomarca_path,
-        referencia_contas_receber=ref_pdf,
+        referencia_tabela_ar=ref_tabela,
     )
     
     nome_arquivo = f"recibo_contribuicao_{contribuicao.id}_{contribuicao.data_pagamento.strftime('%Y%m%d')}.pdf"

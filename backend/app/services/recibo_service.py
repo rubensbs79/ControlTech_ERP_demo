@@ -2,14 +2,17 @@ import io
 import os
 from datetime import date
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Dict, Optional
+from xml.sax.saxutils import escape
+
+from sqlalchemy.orm import Session, joinedload
+
+from app.models.conta_receber import ContaReceber
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle
 from app.core.config import settings
 
 
@@ -117,6 +120,120 @@ def extrair_cidade_uf(endereco: str) -> str:
     return endereco.split(',')[-1].strip() if ',' in endereco else endereco.strip()
 
 
+def _fmt_moeda_recibo(val: Decimal) -> str:
+    v = Decimal(val or 0)
+    return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _situacao_recibo_label(sig: str) -> str:
+    s = (sig or "").strip()
+    if s == "Liquidada":
+        return "Liquidada"
+    mapping = {"parcial": "Parcial", "pendente": "Pendente", "vencido": "Vencido"}
+    return mapping.get(s, s[:1].upper() + s[1:] if s else "—")
+
+
+def montar_referencia_tabela_conta_receber(
+    db: Session,
+    conta_id: int,
+    data_pagamento_conciliacao: date,
+) -> Optional[Dict[str, Any]]:
+    """
+    Monta os dados da seção Referência do recibo (parcela vinculada à conciliação).
+
+    Exemplo de apresentação no PDF:
+        Referência :
+        | Documento | Campanha | Grupo | Parcela | Vencimento | Final | Aberto | Data do pagamento | Situação |
+        | DOC-...   | Nome camp.| B3A... | 1/1     | dd/mm/aaaa | R$ .. | R$ 0,00| dd/mm/aaaa        | Liquidada |
+        Baixa registrada na conciliação.
+    """
+    from app.services.conta_receber_finance_service import compute_situacao_conta
+
+    conta = (
+        db.query(ContaReceber)
+        .options(joinedload(ContaReceber.campanha_evento))
+        .filter(ContaReceber.id == conta_id)
+        .first()
+    )
+    if not conta:
+        return None
+
+    campanha = "—"
+    if conta.campanha_evento is not None and getattr(conta.campanha_evento, "nome", None):
+        campanha = str(conta.campanha_evento.nome)
+
+    vf = Decimal(conta.valor_final if conta.valor_final is not None else conta.valor_original or 0)
+    va = Decimal(conta.valor_aberto if conta.valor_aberto is not None else 0)
+    sig = compute_situacao_conta(conta)
+
+    venc = conta.data_vencimento.strftime("%d/%m/%Y") if conta.data_vencimento else "—"
+    dpg = data_pagamento_conciliacao.strftime("%d/%m/%Y") if data_pagamento_conciliacao else "—"
+    parcela_txt = f"{conta.parcela_numero}/{conta.total_parcelas}"
+
+    return {
+        "documento": str(conta.documento_numero or ""),
+        "campanha": campanha,
+        "grupo": str(conta.parcelamento_grupo_id or ""),
+        "parcela": parcela_txt,
+        "vencimento": venc,
+        "final": _fmt_moeda_recibo(vf),
+        "aberto": _fmt_moeda_recibo(va),
+        "data_pagamento": dpg,
+        "situacao": _situacao_recibo_label(sig),
+    }
+
+
+def email_html_referencia_tabela_ar(d: Dict[str, Any]) -> str:
+    """HTML para corpo do e-mail (mesma estrutura conceitual do PDF)."""
+    def td(x: Any) -> str:
+        return escape(str(x if x is not None else "—"))
+
+    return f"""
+    <p><strong>Referência:</strong></p>
+    <table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:12px;width:100%;max-width:640px;">
+      <thead>
+        <tr style="background:#e0e0e0;">
+          <th>Documento</th><th>Campanha</th><th>Grupo</th><th>Parcela</th>
+          <th>Vencimento</th><th>Final</th><th>Aberto</th><th>Data do pagamento</th><th>Situação</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{td(d.get('documento'))}</td>
+          <td>{td(d.get('campanha'))}</td>
+          <td>{td(d.get('grupo'))}</td>
+          <td>{td(d.get('parcela'))}</td>
+          <td>{td(d.get('vencimento'))}</td>
+          <td>{td(d.get('final'))}</td>
+          <td>{td(d.get('aberto'))}</td>
+          <td>{td(d.get('data_pagamento'))}</td>
+          <td>{td(d.get('situacao'))}</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Baixa registrada na conciliação.</p>
+    """
+
+
+def email_texto_referencia_tabela_ar(d: Dict[str, Any]) -> str:
+    """Texto plano para e-mail."""
+    lines = [
+        "Referência:",
+        f"Documento: {d.get('documento', '—')}",
+        f"Campanha: {d.get('campanha', '—')}",
+        f"Grupo: {d.get('grupo', '—')}",
+        f"Parcela: {d.get('parcela', '—')}",
+        f"Vencimento: {d.get('vencimento', '—')}",
+        f"Final: {d.get('final', '—')}",
+        f"Aberto: {d.get('aberto', '—')}",
+        f"Data do pagamento: {d.get('data_pagamento', '—')}",
+        f"Situação: {d.get('situacao', '—')}",
+        "",
+        "Baixa registrada na conciliação.",
+    ]
+    return "\n".join(lines)
+
+
 def gerar_recibo_contribuicao(
     nome_contribuinte: str,
     cpf_contribuinte: str,
@@ -128,6 +245,7 @@ def gerar_recibo_contribuicao(
     data_emissao: Optional[date] = None,
     logo_path: Optional[str] = None,
     referencia_contas_receber: Optional[str] = None,
+    referencia_tabela_ar: Optional[Dict[str, Any]] = None,
 ) -> io.BytesIO:
     """
     Gera recibo de contribuição em PDF conforme modelo especificado
@@ -277,7 +395,81 @@ def gerar_recibo_contribuicao(
     """
     
     elements.append(Paragraph(texto_recibo, normal_style))
-    if referencia_contas_receber and str(referencia_contas_receber).strip():
+    if referencia_tabela_ar:
+        ref_cell = ParagraphStyle(
+            "RefCell",
+            parent=normal_style,
+            fontSize=7,
+            leading=9,
+            textColor=colors.HexColor("#000000"),
+        )
+        ref_hdr = ParagraphStyle(
+            "RefHdr",
+            parent=normal_style,
+            fontName="Helvetica-Bold",
+            fontSize=7,
+            leading=9,
+        )
+
+        def _cell(x: Any) -> Paragraph:
+            return Paragraph(escape(str(x if x is not None else "—")), ref_cell)
+
+        def _hdr(x: str) -> Paragraph:
+            return Paragraph(escape(x), ref_hdr)
+
+        d = referencia_tabela_ar
+        hdr = [
+            _hdr("Documento"),
+            _hdr("Campanha"),
+            _hdr("Grupo"),
+            _hdr("Parcela"),
+            _hdr("Vencimento"),
+            _hdr("Final"),
+            _hdr("Aberto"),
+            _hdr("Data do pagamento"),
+            _hdr("Situação"),
+        ]
+        row = [
+            _cell(d.get("documento")),
+            _cell(d.get("campanha")),
+            _cell(d.get("grupo")),
+            _cell(d.get("parcela")),
+            _cell(d.get("vencimento")),
+            _cell(d.get("final")),
+            _cell(d.get("aberto")),
+            _cell(d.get("data_pagamento")),
+            _cell(d.get("situacao")),
+        ]
+        data_tbl = [hdr, row]
+        # Largura útil ~ largura A4 menos margens (16 cm); frações somam 1.0
+        w = 16 * cm
+        col_fracs = [0.12, 0.20, 0.10, 0.07, 0.10, 0.10, 0.10, 0.11, 0.10]
+        col_w = [w * f for f in col_fracs]
+        tbl = Table(data_tbl, colWidths=col_w, repeatRows=1)
+        tbl.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E0E0E0")),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 7),
+                    ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]
+            )
+        )
+        elements.append(Spacer(1, 0.5 * cm))
+        elements.append(Paragraph("<b>Referência:</b>", normal_style))
+        elements.append(Spacer(1, 0.2 * cm))
+        elements.append(tbl)
+        elements.append(Spacer(1, 0.4 * cm))
+        elements.append(
+            Paragraph("<b>Baixa registrada na conciliação.</b>", normal_style)
+        )
+    elif referencia_contas_receber and str(referencia_contas_receber).strip():
         ref = str(referencia_contas_receber).strip().replace("&", "&amp;").replace("<", "&lt;")
         elements.append(Spacer(1, 0.4 * cm))
         elements.append(

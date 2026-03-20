@@ -105,6 +105,7 @@ const MinhasContribuicoes = () => {
               <TableCell>Valor</TableCell>
               <TableCell>Data Pagamento</TableCell>
               <TableCell>Status</TableCell>
+              <TableCell>Conta a receber</TableCell>
               <TableCell>Observações</TableCell>
               <TableCell align="right">Ações</TableCell>
             </TableRow>
@@ -121,6 +122,11 @@ const MinhasContribuicoes = () => {
                     color={CONTRIB_STATUS_COLORS[contrib.status]}
                     size="small"
                   />
+                </TableCell>
+                <TableCell>
+                  {contrib.conta_receber
+                    ? `${contrib.conta_receber.documento_numero} — parc. ${contrib.conta_receber.parcela_numero}/${contrib.conta_receber.total_parcelas}`
+                    : '—'}
                 </TableCell>
                 <TableCell>{contrib.observacoes || '-'}</TableCell>
                 <TableCell align="right">

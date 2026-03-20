@@ -9,13 +9,16 @@ from app.schemas.contribuicao import (
     ContribuicaoCreate,
     ContribuicaoUpdate,
     ContribuicaoResponse,
-    ContribuicaoConciliar
+    ContribuicaoConciliar,
+    ContaReceberVinculoOpcao,
 )
 from app.api.deps import get_current_user, get_current_active_admin, get_optional_current_user
 from app.models.contribuicao import Contribuicao, StatusContribuicao
+from app.models.conta_receber import ContaReceber
 from app.models.usuario import Usuario
 from app.models.categoria_contribuicao import CategoriaContribuicao
 from app.models.sindicato import Sindicato
+from app.models.campanha_evento import CampanhaEvento
 from app.services.file_service import save_upload_file, delete_file
 from app.services.log_service import criar_log_exclusao_contribuicao
 from app.services.log_alteracao_service import criar_log_alteracao_contribuicao
@@ -89,7 +92,8 @@ def listar_contribuicoes(
     contribuicoes = query.options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).order_by(Contribuicao.created_at.desc()).offset(skip).limit(limit).all()
     
     return contribuicoes
@@ -122,7 +126,8 @@ def listar_pendentes(
     contribuicoes = query.options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).order_by(Contribuicao.created_at.desc()).all()
     return contribuicoes
 
@@ -137,7 +142,8 @@ def listar_minhas_contribuicoes(
         contribuicoes = db.query(Contribuicao).options(
             joinedload(Contribuicao.usuario),
             joinedload(Contribuicao.categoria),
-            joinedload(Contribuicao.campanha_evento)
+            joinedload(Contribuicao.campanha_evento),
+            joinedload(Contribuicao.conta_receber),
         ).filter(
             Contribuicao.usuario_id == current_user.id
         ).order_by(Contribuicao.created_at.desc()).all()
@@ -153,6 +159,75 @@ def listar_minhas_contribuicoes(
         )
 
 
+@router.get("/contas-receber-para-vinculo", response_model=List[ContaReceberVinculoOpcao])
+def listar_contas_receber_para_vinculo(
+    campanha_evento_id: int = Query(..., description="Campanha/evento da contribuição (deve coincidir com a parcela)"),
+    usuario_id: Optional[int] = Query(
+        None,
+        description="Apenas admin/master: lista parcelas deste usuário (padrão: usuário logado)",
+    ),
+    db: Session = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Parcelas em aberto do mesmo cliente e mesma campanha para vincular à nova contribuição."""
+    cliente_id = current_user.id
+    if usuario_id is not None:
+        if current_user.tipo_usuario_str != "admin" and not getattr(current_user, "is_master", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Apenas administradores podem consultar parcelas de outro usuário",
+            )
+        cliente_id = usuario_id
+
+    u = db.query(Usuario).filter(Usuario.id == cliente_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
+    empresa_id = getattr(u, "empresa_id", None)
+    if not empresa_id:
+        primeira = db.query(Sindicato).order_by(Sindicato.id).first()
+        empresa_id = primeira.id if primeira else None
+    if not empresa_id:
+        return []
+
+    camp = db.query(CampanhaEvento).filter(CampanhaEvento.id == campanha_evento_id).first()
+    if not camp:
+        raise HTTPException(status_code=404, detail="Campanha/Evento não encontrada")
+    if int(camp.empresa_id) != int(empresa_id):
+        raise HTTPException(status_code=400, detail="Campanha não pertence à empresa do usuário")
+
+    q = (
+        db.query(ContaReceber)
+        .filter(
+            ContaReceber.cliente_usuario_id == cliente_id,
+            ContaReceber.empresa_id == empresa_id,
+            ContaReceber.campanha_evento_id == campanha_evento_id,
+            ContaReceber.status_operacional == "ativo",
+        )
+        .order_by(ContaReceber.data_vencimento.asc(), ContaReceber.id.asc())
+    )
+    rows = q.all()
+    out: List[ContaReceberVinculoOpcao] = []
+    for cr in rows:
+        aberto = cr.valor_aberto if cr.valor_aberto is not None else Decimal("0")
+        if aberto <= Decimal("0.00"):
+            continue
+        out.append(
+            ContaReceberVinculoOpcao(
+                id=cr.id,
+                documento_numero=cr.documento_numero,
+                parcelamento_grupo_id=cr.parcelamento_grupo_id,
+                parcela_numero=cr.parcela_numero,
+                total_parcelas=cr.total_parcelas,
+                data_vencimento=cr.data_vencimento,
+                valor_aberto=Decimal(aberto),
+                valor_final=Decimal(cr.valor_final if cr.valor_final is not None else 0),
+                campanha_evento_id=cr.campanha_evento_id,
+            )
+        )
+    return out
+
+
 @router.get("/{contribuicao_id}", response_model=ContribuicaoResponse)
 def obter_contribuicao(
     contribuicao_id: int,
@@ -163,7 +238,8 @@ def obter_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     if not contribuicao:
@@ -209,6 +285,7 @@ async def criar_contribuicao(
     comprovante: Optional[UploadFile] = File(None),
     usuario_id: Optional[int] = Form(None),
     campanha_evento_id: Optional[int] = Form(None),
+    conta_receber_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user)
 ):
@@ -318,6 +395,43 @@ async def criar_contribuicao(
         if campanha_padrao:
             campanha_evento_id_final = campanha_padrao.id
     
+    conta_receber_id_final = None
+    if conta_receber_id is not None:
+        if not campanha_evento_id_final:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Informe a campanha/evento para vincular a uma parcela de contas a receber.",
+            )
+        cr = db.query(ContaReceber).filter(ContaReceber.id == conta_receber_id).first()
+        if not cr:
+            raise HTTPException(status_code=404, detail="Parcela (conta a receber) não encontrada")
+        if cr.cliente_usuario_id != usuario_id_final:
+            raise HTTPException(
+                status_code=400,
+                detail="A parcela não pertence ao mesmo usuário desta contribuição.",
+            )
+        if int(cr.empresa_id) != int(empresa_id_contribuicao):
+            raise HTTPException(status_code=400, detail="A parcela não pertence à mesma empresa")
+        if cr.campanha_evento_id is None or int(cr.campanha_evento_id) != int(campanha_evento_id_final):
+            raise HTTPException(
+                status_code=400,
+                detail="A parcela deve ser da mesma campanha/evento selecionada na contribuição.",
+            )
+        if cr.status_operacional != "ativo":
+            raise HTTPException(status_code=400, detail="Esta parcela não está ativa para vínculo")
+        aberto = Decimal(cr.valor_aberto if cr.valor_aberto is not None else 0)
+        if aberto <= Decimal("0.00"):
+            raise HTTPException(status_code=400, detail="Esta parcela não possui saldo em aberto")
+        if valor > aberto + Decimal("0.02"):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"O valor da contribuição (R$ {valor}) não pode ser maior que o saldo em aberto "
+                    f"da parcela (R$ {aberto})."
+                ),
+            )
+        conta_receber_id_final = int(conta_receber_id)
+
     # Criar contribuição
     try:
         # Garantir que o status seja sempre PENDENTE na criação
@@ -331,7 +445,8 @@ async def criar_contribuicao(
             observacoes=observacoes,
             status=StatusContribuicao.PENDENTE.value,  # Sempre pendente na criação
             empresa_id=empresa_id_contribuicao,
-            campanha_evento_id=campanha_evento_id_final
+            campanha_evento_id=campanha_evento_id_final,
+            conta_receber_id=conta_receber_id_final,
         )
         
         db.add(contribuicao)
@@ -342,7 +457,8 @@ async def criar_contribuicao(
         contribuicao = db.query(Contribuicao).options(
             joinedload(Contribuicao.usuario),
             joinedload(Contribuicao.categoria),
-            joinedload(Contribuicao.campanha_evento)
+            joinedload(Contribuicao.campanha_evento),
+            joinedload(Contribuicao.conta_receber),
         ).filter(Contribuicao.id == contribuicao.id).first()
         
         return contribuicao
@@ -369,7 +485,8 @@ def atualizar_contribuicao(
     Master e Admin podem alterar categoria e campanha mesmo em contribuições já aprovadas."""
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     if not contribuicao:
@@ -472,7 +589,8 @@ def atualizar_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao.id).first()
     
     return contribuicao
@@ -489,7 +607,8 @@ def excluir_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     if not contribuicao:
@@ -533,7 +652,8 @@ def conciliar_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     if not contribuicao:
@@ -593,7 +713,8 @@ def conciliar_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     return contribuicao
@@ -612,7 +733,8 @@ def obter_recibo_contribuicao(
     contribuicao = db.query(Contribuicao).options(
         joinedload(Contribuicao.usuario),
         joinedload(Contribuicao.categoria),
-        joinedload(Contribuicao.campanha_evento)
+        joinedload(Contribuicao.campanha_evento),
+        joinedload(Contribuicao.conta_receber),
     ).filter(Contribuicao.id == contribuicao_id).first()
     
     if not contribuicao:

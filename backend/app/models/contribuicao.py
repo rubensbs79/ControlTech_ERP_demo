@@ -28,6 +28,12 @@ class Contribuicao(Base):
     empresa_id = Column(Integer, ForeignKey("empresa.id", ondelete="CASCADE"), nullable=True, index=True)
     campanha_evento_id = Column(Integer, ForeignKey("campanhas_eventos.id", ondelete="SET NULL"), nullable=True, index=True)
     forma_pagamento_id = Column(Integer, ForeignKey("formas_pagamento.id", ondelete="SET NULL"), nullable=True)
+    conta_receber_id = Column(
+        Integer,
+        ForeignKey("contas_receber.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at = Column(TIMESTAMP, server_default=func.now())
     updated_at = Column(TIMESTAMP, server_default=func.now(), onupdate=func.now())
 
@@ -49,6 +55,11 @@ class Contribuicao(Base):
     forma_pagamento = relationship(
         "FormaPagamento",
         lazy="select"
+    )
+    conta_receber = relationship(
+        "ContaReceber",
+        foreign_keys=[conta_receber_id],
+        lazy="select",
     )
 
     def __repr__(self):

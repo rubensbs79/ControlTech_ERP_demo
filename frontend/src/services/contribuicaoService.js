@@ -16,6 +16,14 @@ export const contribuicaoService = {
     const response = await api.get('/contribuicoes/minhas')
     return response.data
   },
+
+  /** Parcelas em aberto (mesmo cliente + campanha) para vincular à nova contribuição */
+  listarContasReceberParaVinculo: async ({ campanha_evento_id, usuario_id = null }) => {
+    const params = { campanha_evento_id }
+    if (usuario_id != null && usuario_id !== '') params.usuario_id = usuario_id
+    const response = await api.get('/contribuicoes/contas-receber-para-vinculo', { params })
+    return response.data
+  },
   
   baixarRecibo: async (contribuicaoId) => {
     const response = await api.get(`/contribuicoes/${contribuicaoId}/recibo`, {

@@ -8,10 +8,18 @@ import { campanhaEventoService } from '../../services/campanhaEventoService'
 import { toast } from 'react-toastify'
 import { useSindicato } from '../../context/SindicatoContext'
 import { useAuth } from '../../context/AuthContext'
+import { formatCurrency } from '../../utils/formatters'
 
-const ContribuicaoForm = ({ onSalvar, onCancelar, allowSelectUser = false, contribuicao = null, modoEdicao = false }) => {
+const ContribuicaoForm = ({
+  onSalvar,
+  onCancelar,
+  allowSelectUser = false,
+  contribuicao = null,
+  modoEdicao = false,
+  showVinculoContaReceber = true,
+}) => {
   const { empresaIdSelecionada } = useSindicato()
-  const { isMaster } = useAuth()
+  const { isMaster, user } = useAuth()
   const [formData, setFormData] = useState({
     categoria_id: contribuicao?.categoria_id?.toString() || '',
     valor: contribuicao?.valor?.toString() || '',
@@ -27,6 +35,9 @@ const ContribuicaoForm = ({ onSalvar, onCancelar, allowSelectUser = false, contr
   const [loading, setLoading] = useState(false)
   const [loadingData, setLoadingData] = useState(true)
   const [comprovanteObrigatorio, setComprovanteObrigatorio] = useState(true)
+  const [contasVinculo, setContasVinculo] = useState([])
+  const [loadingContasVinculo, setLoadingContasVinculo] = useState(false)
+  const [contaReceberId, setContaReceberId] = useState('')
 
   useEffect(() => {
     const carregarDados = async () => {
@@ -115,6 +126,63 @@ const ContribuicaoForm = ({ onSalvar, onCancelar, allowSelectUser = false, contr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowSelectUser, modoEdicao])
 
+  useEffect(() => {
+    if (modoEdicao || !showVinculoContaReceber) {
+      setContasVinculo([])
+      return
+    }
+    const campanhaId = formData.campanha_evento_id
+    if (!campanhaId) {
+      setContasVinculo([])
+      setContaReceberId('')
+      return
+    }
+    if (allowSelectUser && !formData.usuario_id) {
+      setContasVinculo([])
+      setContaReceberId('')
+      return
+    }
+    let cancelled = false
+    const carregar = async () => {
+      setLoadingContasVinculo(true)
+      try {
+        const usuarioParam = allowSelectUser ? formData.usuario_id : null
+        const data = await contribuicaoService.listarContasReceberParaVinculo({
+          campanha_evento_id: Number(campanhaId),
+          usuario_id: usuarioParam,
+        })
+        if (!cancelled) setContasVinculo(Array.isArray(data) ? data : [])
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err)
+          setContasVinculo([])
+        }
+      } finally {
+        if (!cancelled) setLoadingContasVinculo(false)
+      }
+    }
+    carregar()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    modoEdicao,
+    showVinculoContaReceber,
+    formData.campanha_evento_id,
+    formData.usuario_id,
+    allowSelectUser,
+  ])
+
+  useEffect(() => {
+    setContaReceberId('')
+  }, [formData.campanha_evento_id, allowSelectUser, formData.usuario_id, user?.id])
+
+  useEffect(() => {
+    if (!contaReceberId) return
+    const ok = contasVinculo.some((c) => String(c.id) === String(contaReceberId))
+    if (!ok) setContaReceberId('')
+  }, [contasVinculo, contaReceberId])
+
   const handleChange = (field) => (e) => {
     if (field === 'comprovante') {
       setFormData({ ...formData, comprovante: e.target.files[0] })
@@ -190,6 +258,9 @@ const ContribuicaoForm = ({ onSalvar, onCancelar, allowSelectUser = false, contr
         }
         if (formData.campanha_evento_id) {
           formDataToSend.append('campanha_evento_id', formData.campanha_evento_id)
+        }
+        if (contaReceberId) {
+          formDataToSend.append('conta_receber_id', contaReceberId)
         }
         if (allowSelectUser && formData.usuario_id) {
           formDataToSend.append('usuario_id', formData.usuario_id)
@@ -268,6 +339,38 @@ const ContribuicaoForm = ({ onSalvar, onCancelar, allowSelectUser = false, contr
             ))}
           </TextField>
         </Grid>
+        {!modoEdicao && showVinculoContaReceber && (
+          <Grid item xs={12}>
+            <TextField
+              fullWidth
+              select
+              label="Vincular a conta a receber (opcional)"
+              value={
+                contaReceberId &&
+                contasVinculo.some((c) => String(c.id) === String(contaReceberId))
+                  ? contaReceberId
+                  : ''
+              }
+              onChange={(e) => setContaReceberId(e.target.value)}
+              disabled={!formData.campanha_evento_id || loadingContasVinculo || (allowSelectUser && !formData.usuario_id)}
+              helperText={
+                allowSelectUser && !formData.usuario_id
+                  ? 'Selecione o usuário para listar as parcelas.'
+                  : 'Mesmo cliente e mesma campanha; valor da contribuição não pode exceder o saldo em aberto da parcela.'
+              }
+            >
+              <MenuItem value="">
+                <em>Nenhum — apenas contribuição (fluxo atual)</em>
+              </MenuItem>
+              {contasVinculo.map((c) => (
+                <MenuItem key={c.id} value={String(c.id)}>
+                  {c.documento_numero} · Parc. {c.parcela_numero}/{c.total_parcelas} · Venc.{' '}
+                  {c.data_vencimento} · Aberto {formatCurrency(c.valor_aberto)}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        )}
         {!modoEdicao && (
           <>
             <Grid item xs={12}>

@@ -39,3 +39,9 @@ class ContaReceber(Base):
         cascade="all, delete-orphan",
         lazy="select",
     )
+    contribuicoes = relationship(
+        "Contribuicao",
+        back_populates="conta_receber",
+        foreign_keys="[Contribuicao.conta_receber_id]",
+        lazy="dynamic",
+    )

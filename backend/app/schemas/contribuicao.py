@@ -60,6 +60,19 @@ class CampanhaEventoSimple(BaseModel):
         from_attributes = True
 
 
+class ContaReceberVinculoResumo(BaseModel):
+    """Resumo da parcela vinculada (exibição na contribuição)."""
+
+    id: int
+    documento_numero: str
+    parcela_numero: int
+    total_parcelas: int
+    data_vencimento: date
+
+    class Config:
+        from_attributes = True
+
+
 class ContribuicaoResponse(ContribuicaoBase):
     id: int
     usuario_id: int
@@ -74,6 +87,25 @@ class ContribuicaoResponse(ContribuicaoBase):
     usuario: Optional[UsuarioSimple] = None
     categoria: Optional[CategoriaSimple] = None
     campanha_evento: Optional[CampanhaEventoSimple] = None
+    conta_receber_id: Optional[int] = None
+    conta_receber: Optional[ContaReceberVinculoResumo] = None
+
+    class Config:
+        from_attributes = True
+
+
+class ContaReceberVinculoOpcao(BaseModel):
+    """Parcela em aberto elegível para vincular à nova contribuição."""
+
+    id: int
+    documento_numero: str
+    parcelamento_grupo_id: str
+    parcela_numero: int
+    total_parcelas: int
+    data_vencimento: date
+    valor_aberto: Decimal
+    valor_final: Decimal
+    campanha_evento_id: Optional[int] = None
 
     class Config:
         from_attributes = True

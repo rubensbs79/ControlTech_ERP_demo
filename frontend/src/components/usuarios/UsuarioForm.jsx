@@ -231,7 +231,13 @@ const UsuarioForm = ({ usuario, onSalvar, onCancelar, somenteCliente = false, em
           <FormControl fullWidth>
             <InputLabel>Classe</InputLabel>
             <Select
-              value={formData.classe_id || ''}
+              value={
+                formData.classe_id != null &&
+                formData.classe_id !== '' &&
+                classes.some((c) => String(c.id) === String(formData.classe_id))
+                  ? formData.classe_id
+                  : ''
+              }
               onChange={handleChange('classe_id')}
               label="Classe"
               disabled={loadingClasses}

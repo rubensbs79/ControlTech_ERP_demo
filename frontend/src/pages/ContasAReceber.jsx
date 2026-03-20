@@ -44,6 +44,37 @@ const formatApiDetail = (detail, fallback) => {
   return fallback
 }
 
+/** Data local no formato YYYY-MM-DD (evita deslocamento UTC de toISOString) */
+const dataLocalISO = () => {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+/** Valida e normaliza YYYY-MM-DD; rejeita anos fora de 1900–2100 e datas impossíveis (ex.: 22025-01-05) */
+const parseDateOnlyInput = (s) => {
+  if (!s || typeof s !== 'string') return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim())
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  if (y < 1900 || y > 2100) return null
+  const dt = new Date(y, mo - 1, d)
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+/** Exibe DD/MM/AAAA sem depender de new Date(YYYY-MM-DD) (evita deslocar um dia no fuso BR) */
+const formatDateBRFromISO = (s) => {
+  const p = parseDateOnlyInput(s)
+  if (!p) return s || ''
+  const [y, m, d] = p.split('-')
+  return `${d}/${m}/${y}`
+}
+
 const ContasAReceber = () => {
   const { user, isMaster } = useAuth()
   const { empresaIdSelecionada } = useSindicato()
@@ -54,6 +85,7 @@ const ContasAReceber = () => {
 
   const [valorTotal, setValorTotal] = useState('')
   const [quantidadeParcelas, setQuantidadeParcelas] = useState('1')
+  const [dataEmissao, setDataEmissao] = useState(() => dataLocalISO())
   const [primeiroVencimento, setPrimeiroVencimento] = useState('')
   const [clienteUsuarioId, setClienteUsuarioId] = useState('')
   const [campanhaEventoId, setCampanhaEventoId] = useState('')
@@ -86,6 +118,8 @@ const ContasAReceber = () => {
   const [renegociacaoDesconto, setRenegociacaoDesconto] = useState('')
   const [renegociacaoAcrescimo, setRenegociacaoAcrescimo] = useState('')
   const [previewRenegociacao, setPreviewRenegociacao] = useState(null)
+
+  const [openConfirmarRetroativo, setOpenConfirmarRetroativo] = useState(false)
 
   const empresaContextoId = useMemo(() => {
     if (isMaster()) {
@@ -207,32 +241,15 @@ const ContasAReceber = () => {
     })
   }, [campanhasNoFiltro])
 
-  const handleCriar = async () => {
-    setError('')
-    if (isMaster()) {
-      if (!empresaIdSelecionada) {
-        setError('Selecione uma empresa na barra superior para gerar contas a receber.')
-        return
-      }
-    } else if (user?.empresa_id == null) {
-      setError('É necessário estar com uma empresa definida no login para gerar contas a receber.')
-      return
-    }
-    if (!valorTotal || !primeiroVencimento || !quantidadeParcelas || !clienteUsuarioId) {
-      setError('Preencha cliente, valor total, quantidade de parcelas e primeiro vencimento.')
-      return
-    }
-    if (Number(valorTotal) <= 0) {
-      setError('O valor total deve ser maior que zero.')
-      return
-    }
-
+  const executarCriarParcelas = async () => {
+    const em = parseDateOnlyInput(dataEmissao)
+    const pv = parseDateOnlyInput(primeiroVencimento)
     try {
       const payload = {
         cliente_usuario_id: Number(clienteUsuarioId),
         campanha_evento_id: campanhaEventoId ? Number(campanhaEventoId) : null,
-        data_emissao: new Date().toISOString().slice(0, 10),
-        primeiro_vencimento: primeiroVencimento,
+        data_emissao: em,
+        primeiro_vencimento: pv,
         quantidade_parcelas: Number(quantidadeParcelas),
         valor_total: Number(valorTotal),
         juros_valor: Number(jurosValor || 0),
@@ -247,6 +264,7 @@ const ContasAReceber = () => {
       toast.success('Parcelas geradas com sucesso')
       setValorTotal('')
       setQuantidadeParcelas('1')
+      setDataEmissao(dataLocalISO())
       setPrimeiroVencimento('')
       setClienteUsuarioId('')
       setCampanhaEventoId('')
@@ -258,6 +276,51 @@ const ContasAReceber = () => {
     } catch (e) {
       setError(formatApiDetail(e.response?.data?.detail, 'Erro ao gerar parcelas'))
     }
+  }
+
+  const handleCriar = async () => {
+    setError('')
+    if (isMaster()) {
+      if (!empresaIdSelecionada) {
+        setError('Selecione uma empresa na barra superior para gerar contas a receber.')
+        return
+      }
+    } else if (user?.empresa_id == null) {
+      setError('É necessário estar com uma empresa definida no login para gerar contas a receber.')
+      return
+    }
+    if (!valorTotal || !primeiroVencimento || !dataEmissao || !quantidadeParcelas || !clienteUsuarioId) {
+      setError('Preencha cliente, valor total, data de emissão, quantidade de parcelas e primeiro vencimento.')
+      return
+    }
+    if (Number(valorTotal) <= 0) {
+      setError('O valor total deve ser maior que zero.')
+      return
+    }
+
+    const em = parseDateOnlyInput(dataEmissao)
+    const pv = parseDateOnlyInput(primeiroVencimento)
+    if (!em || !pv) {
+      setError(
+        'Data de emissão ou primeiro vencimento inválidos. Use o formato AAAA-MM-DD e verifique ano (ex.: 2025, não 22025).'
+      )
+      return
+    }
+
+    const hoje = dataLocalISO()
+    const emissaoRetroativa = em < hoje
+    const vencimentoRetroativo = pv < hoje
+    if (emissaoRetroativa || vencimentoRetroativo) {
+      setOpenConfirmarRetroativo(true)
+      return
+    }
+
+    await executarCriarParcelas()
+  }
+
+  const handleConfirmarRetroativo = async () => {
+    setOpenConfirmarRetroativo(false)
+    await executarCriarParcelas()
   }
 
   const handleAbrirRecebimento = (conta) => {
@@ -442,11 +505,20 @@ const ContasAReceber = () => {
           <TextField label="Valor Total" type="number" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} inputProps={{ min: 0.01, step: 0.01 }} />
           <TextField label="Qtd. Parcelas" type="number" value={quantidadeParcelas} onChange={(e) => setQuantidadeParcelas(e.target.value)} inputProps={{ min: 1, max: 120 }} />
           <TextField
+            label="Data de emissão"
+            type="date"
+            value={dataEmissao}
+            onChange={(e) => setDataEmissao(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            helperText="Pode ser retroativa; será pedida confirmação"
+          />
+          <TextField
             label="Primeiro Vencimento"
             type="date"
             value={primeiroVencimento}
             onChange={(e) => setPrimeiroVencimento(e.target.value)}
             InputLabelProps={{ shrink: true }}
+            helperText="Pode ser retroativo; será pedida confirmação"
           />
           <Autocomplete
             options={clientesOpcoes}
@@ -566,6 +638,38 @@ const ContasAReceber = () => {
           <Button onClick={() => setOpenRecebimento(false)} disabled={salvandoRecebimento}>Cancelar</Button>
           <Button variant="contained" onClick={handleSalvarRecebimento} disabled={salvandoRecebimento}>
             {salvandoRecebimento ? 'Salvando…' : 'Salvar'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={openConfirmarRetroativo} onClose={() => setOpenConfirmarRetroativo(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Lançamento retroativo — confirmação</DialogTitle>
+        <DialogContent sx={{ pt: 1 }}>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            O operador <strong>{user?.nome || '—'}</strong> está registrando contas a receber com data anterior à{' '}
+            <strong>hoje ({formatDateBRFromISO(dataLocalISO())})</strong>. Confirma que os dados estão corretos?
+          </Typography>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {parseDateOnlyInput(dataEmissao) && parseDateOnlyInput(dataEmissao) < dataLocalISO() && (
+              <li>
+                <Typography variant="body2">
+                  Data de emissão: <strong>{formatDateBRFromISO(dataEmissao)}</strong> (retroativa)
+                </Typography>
+              </li>
+            )}
+            {parseDateOnlyInput(primeiroVencimento) && parseDateOnlyInput(primeiroVencimento) < dataLocalISO() && (
+              <li>
+                <Typography variant="body2">
+                  Primeiro vencimento: <strong>{formatDateBRFromISO(primeiroVencimento)}</strong> (retroativo)
+                </Typography>
+              </li>
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenConfirmarRetroativo(false)}>Cancelar</Button>
+          <Button variant="contained" color="warning" onClick={handleConfirmarRetroativo}>
+            Confirmo o lançamento retroativo
           </Button>
         </DialogActions>
       </Dialog>

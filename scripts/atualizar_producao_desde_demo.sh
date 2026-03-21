@@ -1,23 +1,43 @@
 #!/usr/bin/env bash
-# Alinha o código de PRODUÇÃO ao repositório clonado a partir do mesmo Git do DEMO,
-# preservando .env, .runtime.env e uploads no servidor de produção.
+# Alinha o código de PRODUÇÃO ao diretório DEMO, preservando .env, .runtime.env e uploads.
 #
-# Pré-requisito recomendado: backup do MySQL do ambiente de produção.
+# Pré-requisito: backup do MySQL de produção.
 #
-# Uso no SERVIDOR (ajuste os caminhos):
-#   chmod +x scripts/atualizar_producao_desde_demo.sh
+# --- Uso típico (mesmo servidor, demo já na versão desejada) ---
 #   ./scripts/atualizar_producao_desde_demo.sh
 #
-# Se os caminhos forem diferentes no servidor:
-#   export ORIGEM=/opt/ControlTech_ERP_demo
-#   export DESTINO=/opt/ControlTech_ERP
+# --- Atualizar produção a partir de uma VERSÃO (tag) do Git no DEMO ---
+#   GIT_REF=v1.1.0 ./scripts/atualizar_producao_desde_demo.sh
+#   (o script faz checkout da tag em ORIGEM, rsync, e restaura o commit anterior do demo)
+#
+# Caminhos alternativos:
+#   export ORIGEM=/opt/ControlTech_ERP_demo DESTINO=/opt/ControlTech_ERP
 #   ./scripts/atualizar_producao_desde_demo.sh
 
 set -euo pipefail
 
-# Caminhos padrão alinhados ao repositório (ControlTech_ERP_demo / ControlTech_ERP).
+# Caminhos padrão (ControlTech_ERP_demo → ControlTech_ERP).
 ORIGEM="${ORIGEM:-/opt/ControlTech_ERP_demo}"
 DESTINO="${DESTINO:-/opt/ControlTech_ERP}"
+
+# Serviços systemd em produção (ajuste se o nome no servidor for outro).
+PROD_BACKEND_SVC="${PROD_BACKEND_SVC:-controltech-erp-backend.service}"
+PROD_FRONTEND_SVC="${PROD_FRONTEND_SVC:-controltech-erp-frontend.service}"
+
+_saved_demo_ref=""
+_git_restore_demo() {
+  [[ -n "$_saved_demo_ref" ]] || return 0
+  echo "== Restaurando $ORIGEM no commit anterior ao rsync =="
+  git -C "$ORIGEM" checkout "$_saved_demo_ref" || true
+}
+
+if [[ -n "${GIT_REF:-}" ]] && [[ -d "$ORIGEM/.git" ]]; then
+  echo "== DEMO: usando revisão Git '$GIT_REF' em $ORIGEM =="
+  _saved_demo_ref=$(git -C "$ORIGEM" rev-parse HEAD)
+  trap '_git_restore_demo' EXIT
+  git -C "$ORIGEM" fetch origin --tags 2>/dev/null || true
+  git -C "$ORIGEM" checkout "$GIT_REF"
+fi
 
 if [[ ! -d "$ORIGEM" ]]; then
   echo "Origem inexistente: $ORIGEM" >&2
@@ -75,5 +95,8 @@ echo "       cd $DESTINO && ./scripts/preparar_ambiente.sh prod"
 echo "     (use --overwrite só se quiser sobrescrever .runtime.env e frontend/.env.production)"
 echo "  3) cd $DESTINO/backend && source venv/bin/activate && pip install -r requirements.txt"
 echo "  4) cd $DESTINO/frontend && npm ci && npm run build"
-echo "  5) Reinicie serviços (run_service.sh / systemd / nginx conforme seu servidor)."
+echo "  5) Reinicie serviços de PRODUÇÃO, por exemplo:"
+echo "       sudo systemctl restart $PROD_BACKEND_SVC"
+echo "       sudo systemctl restart $PROD_FRONTEND_SVC"
 echo "Feito."
+# Se GIT_REF foi usado, o trap EXIT restaura o commit anterior do diretório ORIGEM.

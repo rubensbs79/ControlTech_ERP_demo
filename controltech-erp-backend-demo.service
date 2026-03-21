@@ -1,7 +1,11 @@
-# APENAS ambiente DEMO — instalar como: /etc/systemd/system/controltech-erp-demo-backend.service
-# Não substitua os units de produção em /opt/ControlTech_ERP (ex.: controltech-erp-backend.service).
+# DEMO — nome canônico no servidor (ex.: srv1481952)
+# Instalar: sudo cp .../controltech-erp-backend-demo.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now controltech-erp-backend-demo.service
+#
+# Nome antigo (não usar): controltech-erp-demo-backend.service
+# Produção (/opt/ControlTech_ERP): controltech-erp-backend.service
 [Unit]
-Description=ControlTech ERP Backend (DEMO /opt/ControlTech_ERP_demo)
+Description=ControlTech ERP Backend Demo
 After=network.target mysql.service
 Wants=mysql.service
 

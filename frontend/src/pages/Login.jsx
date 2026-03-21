@@ -28,6 +28,8 @@ import { API_URL } from '../utils/constants'
 
 const Login = () => {
   const [searchParams] = useSearchParams()
+  const empresaIdConvite = searchParams.get('empresa_id')
+  const emailConvite = searchParams.get('email')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [loading, setLoading] = useState(false)
@@ -61,19 +63,14 @@ const Login = () => {
     carregarConfigSistema()
   }, [])
 
-  // Verificar se há parâmetros na URL (convite de cadastro)
+  // Convite de cadastro — NÃO usar [searchParams] nas deps (novo objeto a cada render → loop infinito)
   React.useEffect(() => {
-    const empresaIdParam = searchParams.get('empresa_id')
-    const emailParam = searchParams.get('email')
-    
-    if (empresaIdParam) {
-      // Se houver empresa_id na URL (com ou sem email), abrir o diálogo de cadastro
-      if (emailParam) {
-        setEmail(emailParam)
-      }
-      setOpenCadastro(true)
+    if (!empresaIdConvite) return
+    if (emailConvite) {
+      setEmail(emailConvite)
     }
-  }, [searchParams])
+    setOpenCadastro(true)
+  }, [empresaIdConvite, emailConvite])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -313,8 +310,8 @@ const Login = () => {
               // Limpar parâmetros da URL após fechar
               navigate('/login', { replace: true })
             }}
-            empresaIdPreSelecionada={searchParams.get('empresa_id')}
-            emailPrePreenchido={searchParams.get('email')}
+            empresaIdPreSelecionada={empresaIdConvite}
+            emailPrePreenchido={emailConvite}
           />
         </DialogContent>
       </Dialog>

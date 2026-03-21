@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { API_URL } from '../utils/constants'
 
-/** Páginas onde 401 não deve disparar logout global (evita loop de reload). */
+/** Páginas onde 401 não deve disparar logout global. */
 export function isPaginaPublicaAuth() {
   if (typeof window === 'undefined') return false
   const p = window.location.pathname.toLowerCase()
@@ -14,11 +14,21 @@ export function isPaginaPublicaAuth() {
   )
 }
 
-/** Evento ouvido pelo AuthContext — nunca use window.location aqui (causa loop). */
+/**
+ * Rotas que NUNCA disparam logout global no 401 (AuthContext trata /auth/me; login é falha esperada).
+ * Não incluir PUT/POST de outros módulos aqui.
+ */
+function is401IgnoradoParaLogoutGlobal(reqUrl) {
+  const u = reqUrl.toLowerCase()
+  if (u.includes('/auth/me')) return true
+  if (u.includes('/auth/login')) return true
+  return false
+}
+
 export const AUTH_SESSION_EXPIRED = 'controltech:auth-session-expired'
 
 let last401HandledAt = 0
-const DEBOUNCE_401_MS = 1000
+const DEBOUNCE_401_MS = 1500
 
 const api = axios.create({
   baseURL: API_URL,
@@ -52,8 +62,8 @@ api.interceptors.response.use(
   },
   (error) => {
     if (error.response?.status === 401) {
-      const reqUrl = (error.config?.url || '').toLowerCase()
-      if (reqUrl.includes('/auth/login')) {
+      const reqUrl = error.config?.url || ''
+      if (is401IgnoradoParaLogoutGlobal(reqUrl)) {
         return Promise.reject(error)
       }
       if (isPaginaPublicaAuth()) {

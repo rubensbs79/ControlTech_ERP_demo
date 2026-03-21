@@ -14,7 +14,7 @@ const isPublicPage = (pathname) => {
 }
 
 export const useSessionControl = () => {
-  const { isAuthenticated, logout } = useAuth()
+  const { isAuthenticated, loading: authLoading, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   
@@ -132,29 +132,29 @@ export const useSessionControl = () => {
     }
   }, [isAuthenticated, location.pathname, resetTimers])
   
-  // Carregar configuração de tempo de sessão
+  // Só após o AuthContext terminar initAuth — evita GET paralelo a /auth/me com token ruim
   useEffect(() => {
+    if (authLoading) return
+
     const loadSessionConfig = async () => {
       try {
         const config = await configuracaoSistemaService.obter()
         if (config.tempo_sessao_minutos) {
           const timeoutMs = config.tempo_sessao_minutos * 60 * 1000
           sessionTimeoutRef.current = timeoutMs
-          // Aviso 1 minuto antes do timeout
           warningTimeRef.current = Math.max(timeoutMs - 60000, 60000)
         }
       } catch (error) {
         console.error('Erro ao carregar configuração de sessão:', error)
-        // Usar valores padrão em caso de erro
       }
     }
-    
+
     loadSessionConfig()
-  }, [])
+  }, [authLoading])
   
   // Monitorar atividade do usuário
   useEffect(() => {
-    if (!isAuthenticated || isPublicPage(location.pathname)) {
+    if (authLoading || !isAuthenticated || isPublicPage(location.pathname)) {
       return
     }
     
@@ -207,13 +207,14 @@ export const useSessionControl = () => {
       // Limpar intervalo de heartbeat
       clearInterval(heartbeatInterval)
     }
-  }, [isAuthenticated, location.pathname, registerActivity, resetTimers])
+  }, [authLoading, isAuthenticated, location.pathname, registerActivity, resetTimers])
   
   // Resetar timers quando a rota mudar (mas não em páginas públicas)
   useEffect(() => {
+    if (authLoading) return
     if (isAuthenticated && !isPublicPage(location.pathname)) {
       resetTimers()
     }
-  }, [location.pathname, isAuthenticated, resetTimers])
+  }, [location.pathname, isAuthenticated, resetTimers, authLoading])
 }
 

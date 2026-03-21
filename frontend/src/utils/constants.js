@@ -1,8 +1,20 @@
 // Em desenvolvimento (modo dev), usar proxy do Vite através de URL relativa
 // Em produção, usar o domínio ou IP configurado
 // Em dev, o proxy do Vite redireciona /api para o backend (porta padrão 8102, via vite.config.js)
-// Se VITE_API_URL estiver definido, usar diretamente (para produção)
-export const API_URL = import.meta.env.VITE_API_URL || '/api'
+/**
+ * Base da API deve terminar em `/api` (rotas FastAPI: /api/auth/..., /api/contribuicoes/...).
+ * Se VITE_API_URL for `http://host:8202` sem `/api`, as chamadas viram `/auth/login` no backend → 404.
+ */
+function normalizeApiBase(raw) {
+  const fallback = '/api'
+  if (raw == null) return fallback
+  const s = String(raw).trim().replace(/\/+$/, '')
+  if (s === '') return fallback
+  if (s === '/api' || s.endsWith('/api')) return s
+  return `${s}/api`
+}
+
+export const API_URL = normalizeApiBase(import.meta.env.VITE_API_URL)
 
 export const USER_ROLES = {
   ADMIN: 'admin',

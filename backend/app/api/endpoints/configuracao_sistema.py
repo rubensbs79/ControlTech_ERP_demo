@@ -1,4 +1,5 @@
 import base64
+import mimetypes
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from fastapi.responses import FileResponse, Response
@@ -148,29 +149,26 @@ def obter_logo_login(
     # __file__ está em app/api/endpoints/configuracao_sistema.py, precisamos subir 4 níveis para chegar ao backend
     backend_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     
-    # Se UPLOAD_DIR é relativo, tornar absoluto
+    # Mesmo diretório que logo_service.save_logo_file: UPLOAD_DIR + "/logos"
+    # (ex.: uploads/comprovantes/logos — NÃO usar dirname(uploads/comprovantes), senão o arquivo nunca é encontrado)
     if not os.path.isabs(settings.UPLOAD_DIR):
         upload_dir_abs = os.path.join(backend_dir, settings.UPLOAD_DIR)
     else:
         upload_dir_abs = settings.UPLOAD_DIR
-    
-    # Subir um nível se UPLOAD_DIR termina com 'comprovantes'
-    if os.path.basename(upload_dir_abs) == 'comprovantes':
-        upload_base = os.path.dirname(upload_dir_abs)
-    else:
-        upload_base = upload_dir_abs
-    
-    logo_dir = os.path.join(upload_base, "logos")
+
+    logo_dir = os.path.join(upload_dir_abs, "logos")
     file_path = os.path.join(logo_dir, filename)
     
     # Verificar se arquivo existe
     if not os.path.exists(file_path) or not os.path.isfile(file_path):
         return _response_logo_ausente()
     
-    # Retornar arquivo
+    guessed, _ = mimetypes.guess_type(filename)
+    media_type = guessed or "image/jpeg"
+
     return FileResponse(
         file_path,
-        media_type="image/jpeg",
-        filename=filename
+        media_type=media_type,
+        filename=filename,
     )
 

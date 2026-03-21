@@ -14,8 +14,6 @@
 #   ./scripts/atualizar_producao_desde_demo.sh
 
 set -euo pipefail
-# evita falha quando grep não encontra ocorrências
-grep_traxx() { grep -RIn --exclude-dir=node_modules --exclude-dir=venv --exclude-dir=.git "$@" 2>/dev/null || true; }
 
 ORIGEM="${ORIGEM:-/opt/controltech_erp_demo}"
 DESTINO="${DESTINO:-/opt/controltech_erp}"
@@ -42,11 +40,11 @@ rsync -a \
   --exclude '**/uploads/**' \
   --exclude '**/__pycache__/' \
   --exclude '*.pyc' \
+  --exclude 'database_backup.sql' \
+  --exclude 'database_backup_clean.sql' \
   "$ORIGEM/" "$DESTINO/"
 
-echo "== Conferência (opcional): referências a traxxtecnologia em $DESTINO =="
-grep_traxx 'traxxtecnologia' "$DESTINO" | head -30
-echo "(se não apareceu nada acima, ok no código copiado)"
+echo "== Lembrete: revise FRONTEND_URL e APP_DOMAINS em .env / .runtime.env do destino =="
 
 echo ""
 echo "Próximos passos no DESTINO ($DESTINO):"

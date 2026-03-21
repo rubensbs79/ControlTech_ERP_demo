@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.middleware.api_prefix_fix import ApiPrefixFixMiddleware
 from app.core.config import settings
 from app.core.schema_migrations import ensure_contribuicao_conta_receber_column
 from app.api.endpoints import (
@@ -60,6 +61,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Depois do CORS: executa primeiro no request — corrige path se o Nginx removeu /api
+app.add_middleware(ApiPrefixFixMiddleware)
 
 # Incluir rotas
 app.include_router(auth.router, prefix="/api/auth", tags=["Autenticação"])

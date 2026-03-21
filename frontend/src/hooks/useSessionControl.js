@@ -9,7 +9,8 @@ import api from '../services/api'
 const PUBLIC_PAGES = ['/login', '/recuperar-senha', '/contribuir/']
 
 const isPublicPage = (pathname) => {
-  return PUBLIC_PAGES.some(page => pathname.startsWith(page))
+  const p = pathname.toLowerCase()
+  return PUBLIC_PAGES.some((page) => p.startsWith(page))
 }
 
 export const useSessionControl = () => {

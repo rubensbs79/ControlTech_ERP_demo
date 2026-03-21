@@ -13,7 +13,9 @@ export const useSindicato = () => {
 }
 
 export const SindicatoProvider = ({ children }) => {
-  const { isMaster, loading: authLoading, isAuthenticated } = useAuth()
+  const { loading: authLoading, isAuthenticated, user } = useAuth()
+  const isMasterUser =
+    user?.tipo_usuario === 'master' || user?.is_master === true
   const [sindicato, setSindicato] = useState({ 
     nome_menu_sindicato: 'Sindicato',
     nome_botao_contribuicoes: 'Contribuições',
@@ -85,7 +87,7 @@ export const SindicatoProvider = ({ children }) => {
     // Carregar dados quando o componente for montado e usuário estiver autenticado
     const init = async () => {
       // Se for master, carregar empresa selecionada ou primeira empresa
-      if (isMaster()) {
+      if (isMasterUser) {
         try {
           const empresas = await sindicatoService.listar()
           if (empresas.length > 0) {
@@ -145,7 +147,7 @@ export const SindicatoProvider = ({ children }) => {
     }
     init()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, isAuthenticated, isMaster])
+  }, [authLoading, isAuthenticated, isMasterUser])
 
   const atualizarSindicato = (data) => {
     setSindicato(data)

@@ -1,6 +1,18 @@
 import axios from 'axios'
 import { API_URL } from '../utils/constants'
 
+/** Evita reload em loop: /Login ≠ /login em includes() */
+function isPaginaPublicaAuth() {
+  if (typeof window === 'undefined') return false
+  const p = window.location.pathname.toLowerCase()
+  return (
+    p === '/login' ||
+    p.startsWith('/login/') ||
+    p.startsWith('/recuperar-senha') ||
+    p.startsWith('/contribuir/')
+  )
+}
+
 const api = axios.create({
   baseURL: API_URL,
   headers: {
@@ -55,12 +67,17 @@ api.interceptors.response.use(
     
     // Só tratar 401 se for uma resposta do servidor (não timeout)
     if (error.response?.status === 401) {
-      // Não redirecionar durante o processo de login ou se já estiver na página de login
-      if (!error.config?.url?.includes('/auth/login') && !window.location.pathname.includes('/login')) {
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
-        window.location.href = '/login'
+      const reqUrl = (error.config?.url || '').toLowerCase()
+      // Não forçar reload na tela de login/recuperação/contribuição pública
+      if (reqUrl.includes('/auth/login')) {
+        return Promise.reject(error)
       }
+      if (isPaginaPublicaAuth()) {
+        return Promise.reject(error)
+      }
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      window.location.replace('/login')
     }
     
     // Timeout não deve redirecionar - deixar o componente tratar

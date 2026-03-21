@@ -44,7 +44,7 @@ function App() {
 
   if (!isAuthenticated) {
     return (
-      <Routes>
+      <Routes caseSensitive={false}>
         <Route path="/login" element={<Login />} />
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
         <Route path="/contribuir/:slug/:token" element={<ContribuirPublico />} />
@@ -69,7 +69,7 @@ function App() {
             minHeight: 'calc(100vh - 64px)',
           }}
         >
-        <Routes>
+        <Routes caseSensitive={false}>
           <Route
             path="/"
             element={

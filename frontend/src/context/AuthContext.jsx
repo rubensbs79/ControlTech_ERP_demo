@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { authService } from '../services/authService'
 import { toast } from 'react-toastify'
 
@@ -170,13 +170,13 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(userData))
   }
 
-  const isAdmin = () => {
+  const isAdmin = useCallback(() => {
     return user?.tipo_usuario === 'admin' || user?.tipo_usuario === 'master'
-  }
+  }, [user])
 
-  const isMaster = () => {
+  const isMaster = useCallback(() => {
     return user?.tipo_usuario === 'master' || user?.is_master === true
-  }
+  }, [user])
 
   const value = {
     user,

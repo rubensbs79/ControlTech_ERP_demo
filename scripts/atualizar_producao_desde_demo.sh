@@ -8,15 +8,16 @@
 #   chmod +x scripts/atualizar_producao_desde_demo.sh
 #   ./scripts/atualizar_producao_desde_demo.sh
 #
-# Se demo e produção são duas pastas no mesmo host:
-#   export ORIGEM=/opt/controltech_erp_demo
-#   export DESTINO=/opt/controltech_erp
+# Se os caminhos forem diferentes no servidor:
+#   export ORIGEM=/opt/ControlTech_ERP_demo
+#   export DESTINO=/opt/ControlTech_ERP
 #   ./scripts/atualizar_producao_desde_demo.sh
 
 set -euo pipefail
 
-ORIGEM="${ORIGEM:-/opt/controltech_erp_demo}"
-DESTINO="${DESTINO:-/opt/controltech_erp}"
+# Caminhos padrão alinhados ao repositório (ControlTech_ERP_demo / ControlTech_ERP).
+ORIGEM="${ORIGEM:-/opt/ControlTech_ERP_demo}"
+DESTINO="${DESTINO:-/opt/ControlTech_ERP}"
 
 if [[ ! -d "$ORIGEM" ]]; then
   echo "Origem inexistente: $ORIGEM" >&2
@@ -42,11 +43,29 @@ rsync -a \
   --exclude '*.pyc' \
   --exclude 'database_backup.sql' \
   --exclude 'database_backup_clean.sql' \
+  --exclude 'database_backup*.sql' \
   "$ORIGEM/" "$DESTINO/"
 
-echo "== Lembrete: produção usa portas 8001 (front) e 8002 (API); demo 8101/8102 =="
-echo "    Copie runtime.env.producao.example para \$DESTINO/.runtime.env se ainda não existir."
-echo "    Frontend: em frontend/.env.production use VITE_API_URL=http://IP:8002/api e npm run build"
+if [[ ! -f "$DESTINO/.runtime.env" ]]; then
+  SRC_EXAMPLE=""
+  if [[ -f "$DESTINO/runtime.env.producao.example" ]]; then
+    SRC_EXAMPLE="$DESTINO/runtime.env.producao.example"
+  elif [[ -f "$ORIGEM/runtime.env.producao.example" ]]; then
+    SRC_EXAMPLE="$ORIGEM/runtime.env.producao.example"
+  fi
+  if [[ -n "$SRC_EXAMPLE" ]]; then
+    echo "== Criando $DESTINO/.runtime.env a partir de $SRC_EXAMPLE =="
+    cp "$SRC_EXAMPLE" "$DESTINO/.runtime.env"
+    echo "    Ajuste FRONTEND_URL, APP_DOMAINS e confirme portas 8001/8002 antes do restart."
+  else
+    echo "AVISO: runtime.env.producao.example não encontrado; crie $DESTINO/.runtime.env manualmente." >&2
+  fi
+else
+  echo "== Mantido $DESTINO/.runtime.env (não sobrescrito pelo rsync) =="
+fi
+
+echo "== Portas: demo 8101/8102; produção normalmente 8001/8002 (definidas em .runtime.env) =="
+echo "    Frontend: frontend/.env.production → VITE_API_URL (ex.: http://IP:8002/api ou /api) e npm run build"
 
 echo ""
 echo "Próximos passos no DESTINO ($DESTINO):"

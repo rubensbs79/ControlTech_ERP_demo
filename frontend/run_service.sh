@@ -9,11 +9,7 @@ if [ -f "$RUNTIME_ENV" ]; then
   . "$RUNTIME_ENV"
   set +a
 fi
-# Portas: demo (*ERP_demo*) → 8101; produção → 8001 (se .runtime.env não definiu)
-if [[ "$PROJECT_ROOT" == *"ERP_demo"* ]] || [[ "$PROJECT_ROOT" == *"erp_demo"* ]]; then
-  FRONTEND_PORT="${FRONTEND_PORT:-8101}"
-else
-  FRONTEND_PORT="${FRONTEND_PORT:-8001}"
-fi
+# Padrão 8101 (demo / Nginx antigo). PRODUÇÃO 8001: FRONTEND_PORT em .runtime.env.
+FRONTEND_PORT="${FRONTEND_PORT:-8101}"
 cd "$SCRIPT_DIR" || exit 1
 exec npx serve -s dist -l "tcp://0.0.0.0:${FRONTEND_PORT}"

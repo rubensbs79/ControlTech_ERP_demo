@@ -9,12 +9,9 @@ if [ -f "$RUNTIME_ENV" ]; then
   . "$RUNTIME_ENV"
   set +a
 fi
-# Portas: demo (*ERP_demo* / *_demo*) → 8102; produção → 8002 (se .runtime.env não definiu)
-if [[ "$PROJECT_ROOT" == *"ERP_demo"* ]] || [[ "$PROJECT_ROOT" == *"erp_demo"* ]]; then
-  BACKEND_PORT="${BACKEND_PORT:-8102}"
-else
-  BACKEND_PORT="${BACKEND_PORT:-8002}"
-fi
+# Padrão 8102 (demo / instalações antigas com Nginx apontando para 8102).
+# PRODUÇÃO com portas 8002: defina BACKEND_PORT em .runtime.env (veja runtime.env.producao.example).
+BACKEND_PORT="${BACKEND_PORT:-8102}"
 cd "$SCRIPT_DIR" || exit 1
 # shellcheck source=/dev/null
 source venv/bin/activate

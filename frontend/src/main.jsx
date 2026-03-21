@@ -229,11 +229,18 @@ const theme = createTheme({
 
 // Garantir que o DOM está pronto antes de renderizar
 let root = null
+let appBootstrapped = false
+let rootRetryCount = 0
+const MAX_ROOT_RETRIES = 150
 
 function initApp() {
   const rootElement = document.getElementById('root')
   if (!rootElement) {
-    // Se o elemento não existe, tentar novamente após um pequeno delay
+    rootRetryCount += 1
+    if (rootRetryCount > MAX_ROOT_RETRIES) {
+      console.error('ControlTech: elemento #root não encontrado após várias tentativas.')
+      return
+    }
     setTimeout(initApp, 100)
     return
   }
@@ -242,6 +249,12 @@ function initApp() {
   if (!root) {
     root = ReactDOM.createRoot(rootElement)
   }
+
+  // Evita root.render duplicado se initApp for chamado mais de uma vez (ex.: bug de bootstrap)
+  if (appBootstrapped) {
+    return
+  }
+  appBootstrapped = true
 
   root.render(
     <BrowserRouter

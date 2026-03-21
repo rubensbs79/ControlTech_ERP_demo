@@ -19,11 +19,11 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const lastSessionExpiredAt = useRef(0)
 
-  // 401 global: só limpa estado. O App + rotas públicas redirecionam — evita navigate+Navigate em loop
+  // 401 global: só limpa estado (debounce forte contra múltiplos 401 seguidos)
   useEffect(() => {
     const onSessionExpired = () => {
       const now = Date.now()
-      if (now - lastSessionExpiredAt.current < 400) return
+      if (now - lastSessionExpiredAt.current < 2000) return
       lastSessionExpiredAt.current = now
       setUser(null)
       setIsAuthenticated(false)

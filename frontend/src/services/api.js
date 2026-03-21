@@ -14,10 +14,6 @@ export function isPaginaPublicaAuth() {
   )
 }
 
-/**
- * Rotas que NUNCA disparam logout global no 401 (AuthContext trata /auth/me; login é falha esperada).
- * Não incluir PUT/POST de outros módulos aqui.
- */
 function is401IgnoradoParaLogoutGlobal(reqUrl) {
   const u = reqUrl.toLowerCase()
   if (u.includes('/auth/me')) return true
@@ -28,7 +24,7 @@ function is401IgnoradoParaLogoutGlobal(reqUrl) {
 export const AUTH_SESSION_EXPIRED = 'controltech:auth-session-expired'
 
 let last401HandledAt = 0
-const DEBOUNCE_401_MS = 1500
+const DEBOUNCE_401_MS = 2500
 
 const api = axios.create({
   baseURL: API_URL,
@@ -45,9 +41,7 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
-    if (token && !config.url?.includes('/auth/heartbeat')) {
-      window.dispatchEvent(new CustomEvent('api-activity'))
-    }
+    // Não disparar api-activity em todo request — evita cascata com useSessionControl
     return config
   },
   (error) => Promise.reject(error)
@@ -67,6 +61,14 @@ api.interceptors.response.use(
         return Promise.reject(error)
       }
       if (isPaginaPublicaAuth()) {
+        return Promise.reject(error)
+      }
+      // Só logout global se esta requisição enviou Bearer (sessão ativa).
+      // Sem isso, 401 em endpoints públicos ou corridas iniciais geram loop de "reload".
+      const authHeader =
+        error.config?.headers?.Authorization ||
+        error.config?.headers?.authorization
+      if (!authHeader) {
         return Promise.reject(error)
       }
       const now = Date.now()

@@ -6,7 +6,7 @@ import { authService } from '../services/authService'
 import api from '../services/api'
 
 // Páginas públicas que não devem desconectar
-const PUBLIC_PAGES = ['/login', '/recuperar-senha', '/contribuir/']
+const PUBLIC_PAGES = ['/login', '/recuperar-senha', '/contribuir/', '/c/']
 
 const isPublicPage = (pathname) => {
   const p = pathname.toLowerCase()

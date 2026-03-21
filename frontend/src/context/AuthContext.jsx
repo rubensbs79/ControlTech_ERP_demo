@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { authService } from '../services/authService'
+import { AUTH_SESSION_EXPIRED, isPaginaPublicaAuth } from '../services/api'
 import { toast } from 'react-toastify'
 
 const AuthContext = createContext(null)
@@ -13,9 +15,22 @@ export const useAuth = () => {
 }
 
 export const AuthProvider = ({ children }) => {
+  const navigate = useNavigate()
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+
+  // 401 global (axios): atualiza estado e navega sem reload da página (evita loop)
+  useEffect(() => {
+    const onSessionExpired = () => {
+      setUser(null)
+      setIsAuthenticated(false)
+      if (isPaginaPublicaAuth()) return
+      navigate('/login', { replace: true })
+    }
+    window.addEventListener(AUTH_SESSION_EXPIRED, onSessionExpired)
+    return () => window.removeEventListener(AUTH_SESSION_EXPIRED, onSessionExpired)
+  }, [navigate])
 
   useEffect(() => {
     let mounted = true

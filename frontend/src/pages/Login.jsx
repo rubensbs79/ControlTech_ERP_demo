@@ -165,9 +165,7 @@ const Login = () => {
             <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
               <Box
                 component="img"
-                src={API_URL.startsWith('http') 
-                  ? `${API_URL.replace(/\/api\/?$/, '')}/api/configuracao-sistema/logo-login`
-                  : `/api/configuracao-sistema/logo-login`}
+                src={`${API_URL.replace(/\/$/, '')}/configuracao-sistema/logo-login`}
                 alt="Logo do Sistema"
                 sx={{
                   maxWidth: 414, // 345 * 1.20

@@ -1,5 +1,7 @@
+import base64
+
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 import os
 from app.core.database import get_db
@@ -14,6 +16,19 @@ from app.models.usuario import Usuario
 from app.services.logo_service import save_logo_file, delete_logo_file
 
 router = APIRouter()
+
+# PNG 1x1 transparente — evita 404 no <img> quando não há logo ou arquivo sumiu do disco
+_TRANSPARENT_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+def _response_logo_ausente() -> Response:
+    return Response(
+        content=_TRANSPARENT_PNG,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def obter_ou_criar_configuracao(db: Session) -> ConfiguracaoSistema:
@@ -108,14 +123,11 @@ async def upload_logo_login(
 def obter_logo_login(
     db: Session = Depends(get_db)
 ):
-    """Obter logo do login (público - não requer autenticação)"""
+    """Obter logo do login (público - não requer autenticação). Sem arquivo: PNG 1x1 transparente (200)."""
     config = obter_ou_criar_configuracao(db)
     
     if not config.logomarca_login_path:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Logo do login não configurada"
-        )
+        return _response_logo_ausente()
     
     # Extrair nome do arquivo do path
     # Path pode ser: /api/uploads/logos/logo_login_xxx.jpg
@@ -153,10 +165,7 @@ def obter_logo_login(
     
     # Verificar se arquivo existe
     if not os.path.exists(file_path) or not os.path.isfile(file_path):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Arquivo da logo não encontrado"
-        )
+        return _response_logo_ausente()
     
     # Retornar arquivo
     return FileResponse(

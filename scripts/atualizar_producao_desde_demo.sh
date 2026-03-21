@@ -44,11 +44,13 @@ rsync -a \
   --exclude 'database_backup_clean.sql' \
   "$ORIGEM/" "$DESTINO/"
 
-echo "== Lembrete: revise FRONTEND_URL e APP_DOMAINS em .env / .runtime.env do destino =="
+echo "== Lembrete: produção usa portas 8001 (front) e 8002 (API); demo 8101/8102 =="
+echo "    Copie runtime.env.producao.example para \$DESTINO/.runtime.env se ainda não existir."
+echo "    Frontend: em frontend/.env.production use VITE_API_URL=http://IP:8002/api e npm run build"
 
 echo ""
 echo "Próximos passos no DESTINO ($DESTINO):"
-echo "  1) Editar .runtime.env e .env de PRODUÇÃO: APP_DOMAINS, FRONTEND_URL, DATABASE_URL (dados de produção)."
+echo "  1) .runtime.env (veja runtime.env.producao.example) e backend/.env: APP_DOMAINS, FRONTEND_URL, DATABASE_URL."
 echo "  2) backend: source venv/bin/activate && pip install -r requirements.txt"
 echo "  3) frontend: npm ci && npm run build"
 echo "  4) systemctl restart <serviços backend e frontend de produção>"

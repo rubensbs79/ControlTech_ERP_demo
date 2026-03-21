@@ -1,4 +1,5 @@
 #!/bin/bash
+# Uso em DEMO (portas 8101/8102). Produção: systemctl + portas 8001/8002 — ver runtime.env.producao.example
 
 set -e
 
@@ -58,8 +59,8 @@ ss -tlnp 2>/dev/null | grep -E "${FRONTEND_PORT}|${BACKEND_PORT}" || netstat -tl
 
 echo ""
 echo "✅ Reinicialização concluída!"
-echo "📊 Backend: http://31.97.95.14:${BACKEND_PORT}"
-echo "🌐 Frontend: http://31.97.95.14:${FRONTEND_PORT}"
+echo "📊 Backend: http://127.0.0.1:${BACKEND_PORT}"
+echo "🌐 Frontend: http://127.0.0.1:${FRONTEND_PORT}"
 echo ""
 echo "📝 Para ver os logs:"
 echo "   Backend:  tail -f ${APP_BASE_DIR}/backend/backend.log"

@@ -9,6 +9,7 @@ import { ThemeProvider, createTheme } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
+import { DebugAuthPanel } from './components/DebugAuthPanel.jsx'
 
 // Configurar container para portais do Material-UI antes de qualquer renderização
 if (typeof document !== 'undefined') {
@@ -229,7 +230,6 @@ const theme = createTheme({
 
 // Garantir que o DOM está pronto antes de renderizar
 let root = null
-let appBootstrapped = false
 let rootRetryCount = 0
 const MAX_ROOT_RETRIES = 150
 
@@ -245,16 +245,10 @@ function initApp() {
     return
   }
 
-  // Se já existe uma root, não criar novamente (importante para HMR)
+  // Uma única createRoot; root.render pode repetir (HMR / re-init sem travar app)
   if (!root) {
     root = ReactDOM.createRoot(rootElement)
   }
-
-  // Evita root.render duplicado se initApp for chamado mais de uma vez (ex.: bug de bootstrap)
-  if (appBootstrapped) {
-    return
-  }
-  appBootstrapped = true
 
   root.render(
     <BrowserRouter
@@ -266,6 +260,7 @@ function initApp() {
         <CssBaseline />
         <AuthProvider>
           <SindicatoProvider>
+            <DebugAuthPanel />
             <App />
             <ToastContainer
               position="top-right"

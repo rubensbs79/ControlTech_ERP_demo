@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { API_URL } from '../utils/constants'
+import { authDebugLog } from '../utils/authDebugLog'
 
 /** Páginas onde 401 não deve disparar logout global. */
 export function isPaginaPublicaAuth() {
@@ -20,8 +21,6 @@ function is401IgnoradoParaLogoutGlobal(reqUrl) {
   if (u.includes('/auth/login')) return true
   return false
 }
-
-export const AUTH_SESSION_EXPIRED = 'controltech:auth-session-expired'
 
 let last401HandledAt = 0
 const DEBOUNCE_401_MS = 2500
@@ -58,9 +57,11 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       const reqUrl = error.config?.url || ''
       if (is401IgnoradoParaLogoutGlobal(reqUrl)) {
+        authDebugLog(`401 ignorado (endpoint): ${reqUrl}`)
         return Promise.reject(error)
       }
       if (isPaginaPublicaAuth()) {
+        authDebugLog(`401 em página pública: ${reqUrl}`)
         return Promise.reject(error)
       }
       // Só logout global se esta requisição enviou Bearer (sessão ativa).
@@ -69,16 +70,18 @@ api.interceptors.response.use(
         error.config?.headers?.Authorization ||
         error.config?.headers?.authorization
       if (!authHeader) {
+        authDebugLog(`401 sem Bearer no request: ${reqUrl}`)
         return Promise.reject(error)
       }
       const now = Date.now()
       if (now - last401HandledAt < DEBOUNCE_401_MS) {
+        authDebugLog(`401 debounce (sem limpar de novo): ${reqUrl}`)
         return Promise.reject(error)
       }
       last401HandledAt = now
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED))
+      authDebugLog(`401 global: storage limpo (AuthContext sincroniza por polling) url=${reqUrl}`)
     }
     return Promise.reject(error)
   }

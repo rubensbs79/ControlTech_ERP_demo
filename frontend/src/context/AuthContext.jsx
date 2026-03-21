@@ -1,6 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { authService } from '../services/authService'
-import { AUTH_SESSION_EXPIRED } from '../services/api'
 import { toast } from 'react-toastify'
 
 const AuthContext = createContext(null)
@@ -17,20 +16,22 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const lastSessionExpiredAt = useRef(0)
 
-  // 401 global: só limpa estado (debounce forte contra múltiplos 401 seguidos)
+  // 401 no axios limpa só localStorage; sincroniza React sem evento global (evita loop).
   useEffect(() => {
-    const onSessionExpired = () => {
-      const now = Date.now()
-      if (now - lastSessionExpiredAt.current < 2000) return
-      lastSessionExpiredAt.current = now
-      setUser(null)
-      setIsAuthenticated(false)
-    }
-    window.addEventListener(AUTH_SESSION_EXPIRED, onSessionExpired)
-    return () => window.removeEventListener(AUTH_SESSION_EXPIRED, onSessionExpired)
-  }, [])
+    if (!isAuthenticated) return
+    const id = setInterval(() => {
+      try {
+        if (!localStorage.getItem('token')) {
+          setUser(null)
+          setIsAuthenticated(false)
+        }
+      } catch {
+        /* ignore */
+      }
+    }, 600)
+    return () => clearInterval(id)
+  }, [isAuthenticated])
 
   useEffect(() => {
     let mounted = true

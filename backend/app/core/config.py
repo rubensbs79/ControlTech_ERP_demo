@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     # Hostnames permitidos (CORS/Vite): separados por vírgula; vazio = só origens locais já tratadas em main.py
     APP_DOMAINS: str = os.getenv('APP_DOMAINS', 'localhost,127.0.0.1')
     EXTRA_CORS_ORIGINS: str = os.getenv('EXTRA_CORS_ORIGINS', '')
+    # Tela "Atualizações" (master): caminhos para manifest, estado de prod e comandos copiáveis
+    DEMO_APP_ROOT: str = os.getenv('DEMO_APP_ROOT', '/opt/ControlTech_ERP_demo')
+    PRODUCTION_APP_ROOT: str = os.getenv('PRODUCTION_APP_ROOT', '/opt/ControlTech_ERP')
 
     class Config:
         env_file = ".env"

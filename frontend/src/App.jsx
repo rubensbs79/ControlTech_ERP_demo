@@ -33,6 +33,7 @@ import RedirectLinkCurto from './pages/RedirectLinkCurto'
 import ContasAReceber from './pages/ContasAReceber'
 import ContasAPagar from './pages/ContasAPagar'
 import FinanceiroClientes from './pages/FinanceiroClientes'
+import Atualizacoes from './pages/Atualizacoes'
 
 function App() {
   const { isAuthenticated, loading } = useAuth()
@@ -219,6 +220,14 @@ function App() {
             element={
               <PrivateRoute requireAdminOrMaster>
                 <ContasAPagar />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/atualizacoes"
+            element={
+              <PrivateRoute requireMaster>
+                <Atualizacoes />
               </PrivateRoute>
             }
           />

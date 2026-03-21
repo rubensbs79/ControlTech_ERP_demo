@@ -27,6 +27,7 @@ import {
   RequestPage as RequestPageIcon,
   ExpandLess,
   ExpandMore,
+  SystemUpdateAlt as SystemUpdateAltIcon,
 } from '@mui/icons-material'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -353,6 +354,49 @@ export const Sidebar = () => {
                   ))}
                 </List>
               </Collapse>
+            </>
+          )}
+
+          {isMaster() && (
+            <>
+              <Divider sx={{ my: 1, mx: 2 }} />
+              <ListItem disablePadding>
+                <ListItemButton
+                  selected={location.pathname === '/atualizacoes'}
+                  onClick={() => handleNavigation('/atualizacoes')}
+                  sx={{
+                    margin: '4px 8px',
+                    borderRadius: '8px',
+                    transition: 'all 250ms ease',
+                    '&.Mui-selected': {
+                      background: 'linear-gradient(135deg, #1976D2 0%, #764BA2 100%)',
+                      color: 'white',
+                      '& .MuiListItemIcon-root': { color: 'white' },
+                      '&:hover': {
+                        background: 'linear-gradient(135deg, #1565C0 0%, #5E3C82 100%)',
+                      },
+                    },
+                    '&:hover': {
+                      background: 'rgba(25, 118, 210, 0.1)',
+                      transform: 'translateX(4px)',
+                    },
+                  }}
+                >
+                  <ListItemIcon
+                    sx={{
+                      color: location.pathname === '/atualizacoes' ? 'white' : '#1976D2',
+                    }}
+                  >
+                    <SystemUpdateAltIcon />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary="Atualizações"
+                    primaryTypographyProps={{
+                      fontWeight: location.pathname === '/atualizacoes' ? 600 : 400,
+                    }}
+                  />
+                </ListItemButton>
+              </ListItem>
             </>
           )}
         </List>

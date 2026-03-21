@@ -10,7 +10,7 @@ from app.api.endpoints import (
     recursos, permissoes, livro_caixa, relatorio_contribuicoes,
     relatorio_aniversariantes, classes, categorias, despesas,
     tipos_despesa, campanhas_eventos, contribuicao_publica,
-    configuracao_sistema, uploads, logs, relatorio_despesas, contas_receber
+    configuracao_sistema, uploads, logs, relatorio_despesas, contas_receber, atualizacoes
 )
 
 
@@ -87,6 +87,7 @@ app.include_router(configuracao_sistema.router, prefix="/api/configuracao-sistem
 app.include_router(uploads.router, prefix="/api/uploads", tags=["Uploads"])
 app.include_router(logs.router, prefix="/api/logs", tags=["Logs"])
 app.include_router(contas_receber.router, prefix="/api/contas-receber", tags=["Contas a Receber"])
+app.include_router(atualizacoes.router, prefix="/api/atualizacoes", tags=["Atualizações"])
 
 
 @app.get("/")

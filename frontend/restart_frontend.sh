@@ -1,25 +1,29 @@
 #!/bin/bash
+set -euo pipefail
 
-echo "🔄 Reiniciando Frontend..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+RUNTIME_ENV="${PROJECT_ROOT}/.runtime.env"
+if [[ -f "$RUNTIME_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$RUNTIME_ENV"
+  set +a
+fi
+FRONTEND_PORT="${FRONTEND_PORT:-8101}"
+export FRONTEND_PORT
 
-# Matar processo na porta 8101
-lsof -ti:8101 | xargs kill -9 2>/dev/null
+echo "🔄 Reiniciando Frontend (porta ${FRONTEND_PORT})..."
+
+lsof -ti:"${FRONTEND_PORT}" | xargs kill -9 2>/dev/null || true
 sleep 2
 
-cd "$(dirname "$0")"
+cd "$SCRIPT_DIR"
 
-# Instalar dependências se necessário
-if [ ! -d "node_modules" ]; then
-    echo "📦 Instalando dependências..."
-    npm install
+if [[ ! -d "node_modules" ]]; then
+  echo "📦 Instalando dependências..."
+  npm install
 fi
 
-# Iniciar frontend
-echo "🚀 Iniciando frontend na porta 8101..."
+echo "🚀 Iniciando frontend na porta ${FRONTEND_PORT} (npm run dev)..."
 npm run dev
-
-
-
-
-
-

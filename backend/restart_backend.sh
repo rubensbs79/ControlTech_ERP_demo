@@ -1,37 +1,42 @@
 #!/bin/bash
+set -euo pipefail
 
-echo "🔄 Reiniciando Backend..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+RUNTIME_ENV="${PROJECT_ROOT}/.runtime.env"
+if [[ -f "$RUNTIME_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$RUNTIME_ENV"
+  set +a
+fi
+BACKEND_PORT="${BACKEND_PORT:-8102}"
+LOG_FILE="${SCRIPT_DIR}/backend.log"
 
-# Matar processos nas portas 8102 e 8000 (caso haja processo antigo)
-lsof -ti:8102 | xargs kill -9 2>/dev/null
-lsof -ti:8000 | xargs kill -9 2>/dev/null
+echo "🔄 Reiniciando Backend (porta ${BACKEND_PORT})..."
+
+# Encerrar processos na porta configurada (e 8000 legado)
+lsof -ti:"${BACKEND_PORT}" | xargs kill -9 2>/dev/null || true
+lsof -ti:8000 | xargs kill -9 2>/dev/null || true
 sleep 1
 
-cd "$(dirname "$0")"
+cd "$SCRIPT_DIR"
 
-# Ativar ambiente virtual
-if [ -d "venv" ]; then
-    source venv/bin/activate
+if [[ -d "venv" ]]; then
+  # shellcheck source=/dev/null
+  source venv/bin/activate
 else
-    echo "❌ Ambiente virtual não encontrado!"
-    exit 1
+  echo "❌ Ambiente virtual não encontrado!"
+  exit 1
 fi
 
-# Atualizar banco de dados (executar rapidamente)
 echo "🔧 Atualizando banco de dados..."
 python update_database_fields.py 2>&1 | grep -E "(✅|❌|📦)" || true
 
-# Iniciar backend em background
-echo "🚀 Iniciando backend na porta 8102..."
-nohup uvicorn app.main:app --reload --host 0.0.0.0 --port 8102 > /opt/sindicato/backend.log 2>&1 &
+echo "🚀 Iniciando backend na porta ${BACKEND_PORT}..."
+nohup uvicorn app.main:app --reload --host 0.0.0.0 --port "${BACKEND_PORT}" > "${LOG_FILE}" 2>&1 &
 BACKEND_PID=$!
 echo "✅ Backend iniciado (PID: $BACKEND_PID)"
-echo "📝 Logs: tail -f /opt/sindicato/backend.log"
+echo "📝 Logs: tail -f ${LOG_FILE}"
 sleep 2
 echo "✅ Backend pronto!"
-
-
-
-
-
-

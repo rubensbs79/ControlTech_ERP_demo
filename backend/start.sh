@@ -1,6 +1,19 @@
 #!/bin/bash
 
-echo "🚀 Iniciando servidor Backend do ERP Sindicato..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+RUNTIME_ENV="${PROJECT_ROOT}/.runtime.env"
+if [[ -f "$RUNTIME_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$RUNTIME_ENV"
+  set +a
+fi
+BACKEND_PORT="${BACKEND_PORT:-8102}"
+
+cd "$SCRIPT_DIR" || exit 1
+
+echo "🚀 Iniciando servidor Backend (porta ${BACKEND_PORT})..."
 
 # Verificar se o ambiente virtual existe
 if [ ! -d "venv" ]; then
@@ -39,11 +52,11 @@ python3 init_db.py
 
 echo ""
 echo "✅ Ambiente configurado!"
-echo "🌐 Iniciando servidor na porta 8102..."
-echo "📚 Documentação disponível em: http://localhost:8102/docs"
+echo "🌐 Iniciando servidor na porta ${BACKEND_PORT}..."
+echo "📚 Documentação disponível em: http://localhost:${BACKEND_PORT}/docs"
 echo ""
 
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8102
+uvicorn app.main:app --reload --host 0.0.0.0 --port "${BACKEND_PORT}"
 
 
 

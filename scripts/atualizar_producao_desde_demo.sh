@@ -64,6 +64,8 @@ rsync -a \
   --exclude 'database_backup.sql' \
   --exclude 'database_backup_clean.sql' \
   --exclude 'database_backup*.sql' \
+  --exclude '.deploy_state.json' \
+  --exclude '.update_request.json' \
   "$ORIGEM/" "$DESTINO/"
 
 if [[ ! -f "$DESTINO/.runtime.env" ]]; then
@@ -98,5 +100,12 @@ echo "  4) cd $DESTINO/frontend && npm ci && npm run build"
 echo "  5) Reinicie serviços de PRODUÇÃO, por exemplo:"
 echo "       sudo systemctl restart $PROD_BACKEND_SVC"
 echo "       sudo systemctl restart $PROD_FRONTEND_SVC"
+echo "  6) Registre a versão implantada (para a tabela de status / solicitações):"
+if [[ -n "${GIT_REF:-}" ]]; then
+  echo "       VERSION=$GIT_REF $DESTINO/scripts/registrar_deploy_producao.sh $GIT_REF"
+else
+  echo "       $DESTINO/scripts/registrar_deploy_producao.sh vX.Y.Z"
+fi
+echo "     Ver status: python3 $DESTINO/scripts/erp_versions.py status"
 echo "Feito."
 # Se GIT_REF foi usado, o trap EXIT restaura o commit anterior do diretório ORIGEM.

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "project": "ControlTech ERP",
+  "releases": [
+    {
+      "version": "v1.1.0",
+      "git_tag": "v1.1.0",
+      "released_at": "2026-03-21",
+      "summary": "Baseline demo estável: systemd backend-demo/frontend-demo, front estático (serve dist), correção logo login, painel auth debug, promoção prod via GIT_REF"
+    }
+  ]
+}

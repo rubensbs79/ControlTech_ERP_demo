@@ -1,3 +1,7 @@
+# Estado de deploy em servidor (não versionar cópias locais acidentais)
+.deploy_state.json
+.update_request.json
+
 # Geral
 .runtime.env
 *.log

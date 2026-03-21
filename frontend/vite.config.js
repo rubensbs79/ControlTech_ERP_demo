@@ -1,51 +1,67 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Dev Vite: demo 8101/8102; em pasta de produção use FRONTEND_PORT no .env (ex.: 8001)
-const FRONTEND_PORT = Number(process.env.FRONTEND_PORT || 8101)
-const BACKEND_PORT = Number(process.env.BACKEND_PORT || 8102)
-// Domínios para allowedHosts: defina APP_DOMAINS no .runtime.env (não fixar domínios de terceiros no repositório)
-const APP_DOMAINS = (process.env.APP_DOMAINS || 'localhost,127.0.0.1')
-  .split(',')
-  .map((h) => h.trim())
-  .filter(Boolean)
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const disableHmr = env.VITE_DISABLE_HMR === 'true'
+  const hmrHost = env.VITE_HMR_HOST?.trim()
+  const hmrClientPort = env.VITE_HMR_CLIENT_PORT ? Number(env.VITE_HMR_CLIENT_PORT) : undefined
+  const hmrProtocol = env.VITE_HMR_PROTOCOL === 'wss' ? 'wss' : 'ws'
 
-export default defineConfig({
-  plugins: [
-    react({
-      // Configurar Fast Refresh para evitar problemas com DOM
-      fastRefresh: {
-        strict: false, // Desabilitar strict mode no Fast Refresh
+  // Atrás do Nginx (domínio na porta 80/443): sem isso o HMR tenta ws na porta do Vite (8201) e falha.
+  const hmr =
+    disableHmr
+      ? false
+      : hmrHost
+        ? {
+            overlay: true,
+            host: hmrHost,
+            ...(hmrClientPort ? { clientPort: hmrClientPort } : {}),
+            protocol: hmrProtocol,
+          }
+        : { overlay: true }
+
+  return {
+    plugins: [
+      react({
+        fastRefresh: {
+          strict: false,
+        },
+      }),
+    ],
+    server: {
+      host: '0.0.0.0',
+      port: 8201,
+      strictPort: true,
+      allowedHosts: [
+        'democontroltech.sistemasrbs.com.br',
+        'gestfin.sistemasrbs.com.br',
+        'sinteepap.sistemasrbs.com.br',
+        '31.97.95.14',
+        'localhost',
+        '127.0.0.1',
+        '172.16.98.8',
+      ],
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8202',
+          changeOrigin: true,
+          secure: false,
+          ws: true,
+        },
       },
-    })
-  ],
-  server: {
-    host: '0.0.0.0',
-    port: FRONTEND_PORT,
-    allowedHosts: APP_DOMAINS,
-    proxy: {
-      '/api': {
-        target: `http://127.0.0.1:${BACKEND_PORT}`,
-        changeOrigin: true,
-        secure: false,
-        ws: true,
-      },
+      hmr,
     },
-    // Configurações para evitar problemas com HMR
-    hmr: {
-      overlay: true,
-    },
-  },
-  // Otimizações de build
-  build: {
-    sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          mui: ['@mui/material', '@mui/icons-material'],
+    build: {
+      sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            vendor: ['react', 'react-dom', 'react-router-dom'],
+            mui: ['@mui/material', '@mui/icons-material'],
+          },
         },
       },
     },
-  },
+  }
 })

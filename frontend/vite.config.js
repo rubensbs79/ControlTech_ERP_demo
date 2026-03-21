@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  /** Mesma porta que run_service.sh (FRONTEND_PORT) quando usar `vite preview` em vez de `serve`. */
+  const previewPort = Number(process.env.FRONTEND_PORT || 8101)
   const disableHmr = env.VITE_DISABLE_HMR === 'true'
   const hmrHost = env.VITE_HMR_HOST?.trim()
   const hmrClientPort = env.VITE_HMR_CLIENT_PORT ? Number(env.VITE_HMR_CLIENT_PORT) : undefined
@@ -51,6 +53,11 @@ export default defineConfig(({ mode }) => {
         },
       },
       hmr,
+    },
+    preview: {
+      host: '0.0.0.0',
+      port: previewPort,
+      strictPort: true,
     },
     build: {
       sourcemap: false,

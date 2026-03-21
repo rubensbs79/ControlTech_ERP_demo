@@ -1,5 +1,14 @@
-# APENAS ambiente DEMO — instalar como: /etc/systemd/system/controltech-erp-demo-frontend.service
-# Não substitua os units de produção em /opt/ControlTech_ERP.
+# APENAS ambiente DEMO — copiar para /etc/systemd/system/
+# Nomes comuns: controltech-erp-demo-frontend.service OU controltech-erp-frontend-demo.service
+#
+# O ExecStart abaixo usa run_service.sh → "npx serve dist" (build estático).
+# NÃO configure aqui "npm run dev" nem "vite": isso ativa HMR/WebSocket/@vite/client e,
+# atrás de proxy, pode parecer "loop" ou atualização constante.
+#
+# Após deploy de código novo: cd /opt/ControlTech_ERP_demo/frontend && npm run build && systemctl restart ...
+# (ou rode restart_frontend.sh uma vez para gerar dist/)
+#
+# Não substitua os units de produção em /opt/ControlTech_ERP sem revisar portas.
 [Unit]
 Description=ControlTech ERP Frontend (DEMO /opt/ControlTech_ERP_demo)
 After=network.target controltech-erp-demo-backend.service

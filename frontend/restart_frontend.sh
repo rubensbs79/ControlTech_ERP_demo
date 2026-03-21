@@ -25,5 +25,8 @@ if [[ ! -d "node_modules" ]]; then
   npm install
 fi
 
-echo "🚀 Iniciando frontend na porta ${FRONTEND_PORT} (npm run dev)..."
-npm run dev
+echo "📦 Build de produção (estático, sem HMR)..."
+npm run build
+
+echo "🚀 Servindo dist na porta ${FRONTEND_PORT} (serve — mesmo padrão do systemd run_service.sh)..."
+exec bash "${SCRIPT_DIR}/run_service.sh"

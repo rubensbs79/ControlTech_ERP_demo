@@ -1,6 +1,8 @@
 #!/bin/bash
+# Desenvolvimento local: Vite + HMR (npm run dev). NÃO use este script no servidor público.
+# Demo/produção: use ./run_service.sh após npm run build (ou restart_frontend.sh).
 
-echo "🚀 Iniciando servidor Frontend do ERP Sindicato..."
+echo "🚀 Iniciando servidor Frontend do ERP Sindicato (MODO DEV — Vite/HMR)..."
 
 # Verificar se node_modules existe
 if [ ! -d "node_modules" ]; then

@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
-set -e
+# Frontend DEMO/produção via build estático (sem HMR).
+set -euo pipefail
 
-cd /opt/ControlTech_ERP_demo/frontend
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+RUNTIME_ENV="${PROJECT_ROOT}/.runtime.env"
+if [[ -f "$RUNTIME_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$RUNTIME_ENV"
+  set +a
+fi
 
-PORT="${FRONTEND_PORT:-8201}"
+# DEMO: 8101. Produção: sobrescrever por .runtime.env (ex.: 8001).
+PORT="${FRONTEND_PORT:-8101}"
+cd "$SCRIPT_DIR"
 
-if [ ! -d dist ]; then
-  echo "Pasta dist não encontrada. Execute: npm run build"
+if [[ ! -f "dist/index.html" ]]; then
+  echo "Pasta dist ausente. Execute: npm run build"
   exit 1
 fi
 
-exec npx serve -s dist -l "$PORT"
+# Exposição externa explícita.
+exec npx --yes serve -s dist -l "tcp://0.0.0.0:${PORT}"

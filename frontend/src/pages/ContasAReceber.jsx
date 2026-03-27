@@ -76,7 +76,7 @@ const formatDateBRFromISO = (s) => {
 }
 
 const ContasAReceber = () => {
-  const { user, isMaster } = useAuth()
+  const { user, isMaster, loading: authLoading } = useAuth()
   const { empresaIdSelecionada } = useSindicato()
   const [loading, setLoading] = useState(true)
   const [contas, setContas] = useState([])
@@ -135,6 +135,11 @@ const ContasAReceber = () => {
   )
 
   const carregar = async () => {
+    if (authLoading) return
+    if (!user) {
+      setLoading(false)
+      return
+    }
     if (isMaster() && !empresaIdSelecionada) {
       setContas([])
       setLoading(false)
@@ -166,7 +171,18 @@ const ContasAReceber = () => {
   useEffect(() => {
     carregar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtroDocumento, filtroSituacao?.value, filtroCliente, filtroCampanha, filtroGrupo, filtroInicio, filtroFim, empresaIdSelecionada])
+  }, [
+    authLoading,
+    user?.id,
+    filtroDocumento,
+    filtroSituacao?.value,
+    filtroCliente,
+    filtroCampanha,
+    filtroGrupo,
+    filtroInicio,
+    filtroFim,
+    empresaIdSelecionada,
+  ])
 
   useEffect(() => {
     if (isMaster() && !empresaIdSelecionada) {

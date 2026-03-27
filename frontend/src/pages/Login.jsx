@@ -26,6 +26,7 @@ import { toast } from 'react-toastify'
 import CadastroPublico from '../components/auth/CadastroPublico'
 import RecuperarSenhaForm from '../components/auth/RecuperarSenhaForm'
 import { API_URL } from '../utils/constants'
+import { useSindicato } from '../context/SindicatoContext'
 
 const Login = () => {
   const [searchParams] = useSearchParams()
@@ -46,6 +47,7 @@ const Login = () => {
     logomarca_login_path: null
   })
   const { login, resolveTipoUsuario } = useAuth()
+  const { setEmpresaIdSelecionada } = useSindicato()
   const navigate = useNavigate()
 
   const abrirSeletorEmpresaParaMasterSeNecessario = async () => {
@@ -59,15 +61,17 @@ const Login = () => {
       const list = Array.isArray(empresas) ? empresas : []
       if (list.length === 0) return false
 
-      // Se já existe seleção válida salva, segue sem bloquear.
+      // Se já existe seleção válida salva, segue sem bloquear (sincroniza React — só localStorage deixa telas sem tenant).
       const saved = localStorage.getItem('empresaIdSelecionada')
       if (saved && list.some((e) => String(e.id) === String(saved))) {
+        setEmpresaIdSelecionada(Number(saved))
         return false
       }
 
       // Se houver só uma empresa, seleciona automaticamente.
       if (list.length === 1) {
-        localStorage.setItem('empresaIdSelecionada', String(list[0].id))
+        const id = list[0].id
+        setEmpresaIdSelecionada(id)
         return false
       }
 
@@ -168,9 +172,11 @@ const Login = () => {
 
     try {
       if (modoSeletor === 'contexto_master') {
-        localStorage.setItem('empresaIdSelecionada', String(empresaSelecionada))
+        const id = Number(empresaSelecionada)
+        setEmpresaIdSelecionada(id)
         setLoading(false)
         setMostrarSeletorEmpresa(false)
+        window.dispatchEvent(new CustomEvent('empresaSelecionadaChanged', { detail: { empresaId: id } }))
         navigate('/')
         return
       }

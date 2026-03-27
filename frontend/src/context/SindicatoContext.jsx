@@ -42,6 +42,16 @@ export const SindicatoProvider = ({ children }) => {
     setEmpresaIdSelecionadaState(empresaId)
   }
 
+  // Após login, Login pode gravar empresaId no storage antes do estado React atualizar — alinha tenant na mesma navegação.
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return
+    const saved = localStorage.getItem('empresaIdSelecionada')
+    if (!saved) return
+    const id = parseInt(saved, 10)
+    if (Number.isNaN(id)) return
+    setEmpresaIdSelecionadaState((prev) => (prev === id ? prev : id))
+  }, [authLoading, isAuthenticated])
+
   const carregarSindicato = async (empresaId = null) => {
     try {
       setLoading(true)

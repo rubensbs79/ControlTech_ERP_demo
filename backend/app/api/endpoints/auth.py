@@ -23,6 +23,13 @@ from app.schemas.usuario import UsuarioCreate
 router = APIRouter()
 
 
+def _usuario_eh_master(u: Usuario) -> bool:
+    if getattr(u, "is_master", False):
+        return True
+    t = (u.tipo_usuario_str or "").lower().strip() if hasattr(u, "tipo_usuario_str") else ""
+    return t == "master"
+
+
 @router.post("/login", response_model=LoginResponse)
 def login(login_data: LoginRequest, db: Session = Depends(get_db)):
     """Endpoint de login - retorna token ou lista de empresas se múltiplas"""
@@ -35,30 +42,21 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
             detail="Email ou senha incorretos"
         )
     
-    # Verificar senha com o primeiro usuário
-    first_user = usuarios[0]
-    # Debug: logar informações (remover em produção se necessário)
-    print(f"🔐 Login tentativa: email={login_data.email}, senha_length={len(login_data.senha)}, usuario_id={first_user.id}")
-    
-    if not verify_password(login_data.senha, first_user.senha_hash):
+    # Senha pode bater em qualquer linha com o mesmo email (não só usuarios[0]).
+    com_senha_ok = [u for u in usuarios if verify_password(login_data.senha, u.senha_hash)]
+    if not com_senha_ok:
         print(f"❌ Senha inválida para {login_data.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email ou senha incorretos"
         )
     
-    print(f"✅ Senha válida para {login_data.email}")
+    candidato = next((u for u in com_senha_ok if _usuario_eh_master(u)), None)
+    user = candidato if candidato is not None else com_senha_ok[0]
+    print(f"🔐 Login ok: email={login_data.email}, usuario_id={user.id}, master={_usuario_eh_master(user)}")
     
-    # Verificar se é master
-    is_master = (
-        getattr(first_user, 'is_master', False) or
-        (hasattr(first_user, 'tipo_usuario_str') and first_user.tipo_usuario_str and first_user.tipo_usuario_str.lower() == "master")
-    )
-    
-    # Se for master, fazer login direto (master não precisa selecionar empresa)
-    if is_master:
-        user = usuarios[0]
-        # Verificar se está ativo e aprovado
+    # Se for master, fazer login direto (tenant no front via empresa selecionada)
+    if _usuario_eh_master(user):
         if not user.ativo:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

@@ -11,6 +11,8 @@ import {
   Select,
   MenuItem,
   Box,
+  CircularProgress,
+  Alert,
 } from '@mui/material'
 import { useAuth } from '../../context/AuthContext'
 import { useSindicato } from '../../context/SindicatoContext'
@@ -23,7 +25,13 @@ import { SELECAO_EMPRESA_OBRIGATORIA_KEY } from '../../utils/constants'
  */
 export function EmpresaSelectorGate() {
   const { isAuthenticated, loading: authLoading, isMaster } = useAuth()
-  const { empresas, empresaIdSelecionada, setEmpresaIdSelecionada, carregarSindicato } = useSindicato()
+  const {
+    empresas,
+    empresaIdSelecionada,
+    setEmpresaIdSelecionada,
+    carregarSindicato,
+    loadingEmpresas,
+  } = useSindicato()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState('')
   const [exigeSelecaoAposLogin, setExigeSelecaoAposLogin] = useState(false)
@@ -67,6 +75,41 @@ export function EmpresaSelectorGate() {
     }
   }, [open, empresas, selected])
 
+  // Uma única empresa no sistema: após login master, confirma automaticamente (instalação típica).
+  useEffect(() => {
+    if (!open || !exigeSelecaoAposLogin) return
+    if (loadingEmpresas || empresas.length !== 1) return
+    const id = empresas[0].id
+    let cancelled = false
+    ;(async () => {
+      try {
+        sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+      } catch {
+        /* ignore */
+      }
+      if (cancelled) return
+      setExigeSelecaoAposLogin(false)
+      setEmpresaIdSelecionada(id)
+      try {
+        await carregarSindicato(id)
+      } catch {
+        /* ignore */
+      }
+      window.dispatchEvent(new CustomEvent('empresaSelecionadaChanged', { detail: { empresaId: id } }))
+      setOpen(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    open,
+    exigeSelecaoAposLogin,
+    loadingEmpresas,
+    empresas,
+    setEmpresaIdSelecionada,
+    carregarSindicato,
+  ])
+
   const confirmar = async () => {
     const id = Number(selected)
     if (!id) {
@@ -99,25 +142,42 @@ export function EmpresaSelectorGate() {
           Você está logado como <strong>master</strong>. Para acessar relatórios e financeiro, selecione a empresa
           (tenant) que deseja operar.
         </Typography>
-        <Box>
-          <FormControl fullWidth>
-            <InputLabel>Empresa</InputLabel>
-            <Select
-              label="Empresa"
-              value={selected}
-              onChange={(e) => setSelected(e.target.value)}
-            >
-              {(empresas || []).map((e) => (
-                <MenuItem key={e.id} value={String(e.id)}>
-                  {e.nome_fantasia || `Empresa #${e.id}`}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Box>
+        {loadingEmpresas && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+            <CircularProgress />
+          </Box>
+        )}
+        {!loadingEmpresas && empresas.length === 0 && (
+          <Alert severity="warning">
+            Nenhuma empresa retornada pela API (ou falta de permissão). Confirme se o usuário é{' '}
+            <strong>master</strong> e se o endpoint <code>/api/sindicato/listar</code> responde sem erro.
+          </Alert>
+        )}
+        {!loadingEmpresas && empresas.length > 0 && (
+          <Box>
+            <FormControl fullWidth>
+              <InputLabel>Empresa</InputLabel>
+              <Select
+                label="Empresa"
+                value={selected}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                {(empresas || []).map((e) => (
+                  <MenuItem key={e.id} value={String(e.id)}>
+                    {e.nome_fantasia || `Empresa #${e.id}`}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Box>
+        )}
       </DialogContent>
       <DialogActions>
-        <Button variant="contained" onClick={confirmar}>
+        <Button
+          variant="contained"
+          onClick={confirmar}
+          disabled={loadingEmpresas || empresas.length === 0}
+        >
           Continuar
         </Button>
       </DialogActions>

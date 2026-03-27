@@ -34,6 +34,8 @@ export const SindicatoProvider = ({ children }) => {
     return Number.isNaN(n) ? null : n
   })
   const [empresas, setEmpresas] = useState([])
+  /** Lista /sindicato/listar para master — gate usa para não abrir select vazio. */
+  const [loadingEmpresas, setLoadingEmpresas] = useState(false)
 
   // Wrapper para setEmpresaIdSelecionada que também salva no localStorage
   const setEmpresaIdSelecionada = useCallback((empresaId) => {
@@ -100,6 +102,8 @@ export const SindicatoProvider = ({ children }) => {
     // Se não estiver autenticado, não fazer requisições
     if (!isAuthenticated) {
       setSindicato({ nome_menu_sindicato: 'Sindicato' })
+      setEmpresas([])
+      setLoadingEmpresas(false)
       setLoading(false)
       return
     }
@@ -111,6 +115,7 @@ export const SindicatoProvider = ({ children }) => {
         try {
           const exigeSelecaoAposLogin =
             typeof window !== 'undefined' && sessionStorage.getItem(SELECAO_EMPRESA_OBRIGATORIA_KEY) === '1'
+          setLoadingEmpresas(true)
           const empresas = await sindicatoService.listar()
           setEmpresas(empresas || [])
           if (empresas.length > 0) {
@@ -157,6 +162,7 @@ export const SindicatoProvider = ({ children }) => {
           }
         } catch (error) {
           console.error('Erro ao inicializar empresas para master:', error)
+          setEmpresas([])
           // Se erro for timeout ou conexão, não tentar novamente
           if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
             console.warn('Timeout ao carregar empresas, usando valores padrão')
@@ -169,6 +175,8 @@ export const SindicatoProvider = ({ children }) => {
             return
           }
           await carregarSindicato()
+        } finally {
+          setLoadingEmpresas(false)
         }
       } else {
         try {
@@ -189,7 +197,7 @@ export const SindicatoProvider = ({ children }) => {
     }
     init()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, isAuthenticated, isMasterUser])
+  }, [authLoading, isAuthenticated, isMasterUser, user?.id])
 
   const atualizarSindicato = (data) => {
     setSindicato(data)
@@ -218,6 +226,7 @@ export const SindicatoProvider = ({ children }) => {
         empresaIdSelecionada,
         setEmpresaIdSelecionada,
         empresas,
+        loadingEmpresas,
       }}
     >
       {children}

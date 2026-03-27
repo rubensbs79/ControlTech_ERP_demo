@@ -141,6 +141,11 @@ const Login = () => {
       if (tokenResponse.access_token) {
         const result = await login(email, senha, tokenResponse.access_token)
         if (result && result.success) {
+          try {
+            sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+          } catch {
+            /* ignore */
+          }
           console.log('✅ Login com empresa bem-sucedido, redirecionando...')
           setLoading(false)
           setMostrarSeletorEmpresa(false)

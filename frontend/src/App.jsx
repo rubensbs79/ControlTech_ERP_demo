@@ -7,6 +7,7 @@ import { Header } from './components/common/Header'
 import { Sidebar } from './components/common/Sidebar'
 import { Loading } from './components/common/Loading'
 import { useSessionControl } from './hooks/useSessionControl'
+import { EmpresaSelectorGate } from './components/common/EmpresaSelectorGate'
 
 // Pages
 import Login from './pages/Login'
@@ -60,6 +61,7 @@ function App() {
       <Sidebar />
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
         <Header />
+        <EmpresaSelectorGate />
         <Box
           component="main"
           sx={{

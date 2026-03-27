@@ -99,10 +99,6 @@ export const Header = () => {
     await carregarSindicato(empresaId)
     // Disparar evento customizado para outros componentes se atualizarem
     window.dispatchEvent(new CustomEvent('empresaSelecionadaChanged', { detail: { empresaId } }))
-    // Pequeno delay antes de recarregar para garantir que localStorage foi salvo
-    setTimeout(() => {
-      window.location.reload()
-    }, 100)
   }
 
   return (

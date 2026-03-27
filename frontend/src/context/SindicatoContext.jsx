@@ -27,6 +27,7 @@ export const SindicatoProvider = ({ children }) => {
     const saved = localStorage.getItem('empresaIdSelecionada')
     return saved ? parseInt(saved, 10) : null
   })
+  const [empresas, setEmpresas] = useState([])
 
   // Wrapper para setEmpresaIdSelecionada que também salva no localStorage
   const setEmpresaIdSelecionada = (empresaId) => {
@@ -86,10 +87,11 @@ export const SindicatoProvider = ({ children }) => {
 
     // Carregar dados quando o componente for montado e usuário estiver autenticado
     const init = async () => {
-      // Se for master, carregar empresa selecionada ou primeira empresa
+      // Se for master, carregar lista de empresas e sindicato da empresa selecionada (quando existir).
       if (isMasterUser) {
         try {
           const empresas = await sindicatoService.listar()
+          setEmpresas(empresas || [])
           if (empresas.length > 0) {
             // SEMPRE priorizar o valor do localStorage (que já está em empresaIdSelecionada)
             // Não sobrescrever se já tiver um valor salvo
@@ -102,14 +104,26 @@ export const SindicatoProvider = ({ children }) => {
                 empresaIdParaUsar = parseInt(saved, 10)
                 // Atualizar estado se encontrar no localStorage
                 setEmpresaIdSelecionadaState(empresaIdParaUsar)
-              } else {
-                // Só usar primeira empresa se realmente não houver nada salvo
-                empresaIdParaUsar = empresas[0].id
-                setEmpresaIdSelecionada(empresaIdParaUsar)
               }
             }
-            
-            await carregarSindicato(empresaIdParaUsar)
+
+            // Se houver apenas 1 empresa e nada selecionado, auto-selecionar para evitar travar o sistema.
+            if (!empresaIdParaUsar && empresas.length === 1) {
+              empresaIdParaUsar = empresas[0].id
+              setEmpresaIdSelecionada(empresaIdParaUsar)
+            }
+
+            if (empresaIdParaUsar) {
+              await carregarSindicato(empresaIdParaUsar)
+            } else {
+              // Master sem empresa selecionada: manter dados default; a UI (gate) força seleção.
+              setSindicato({
+                nome_menu_sindicato: 'Sindicato',
+                nome_botao_contribuicoes: 'Contribuições',
+                nome_botao_minhas_contribuicoes: 'Minhas Contribuições',
+              })
+              setLoading(false)
+            }
           } else {
             await carregarSindicato()
           }
@@ -175,6 +189,7 @@ export const SindicatoProvider = ({ children }) => {
         atualizarSindicato,
         empresaIdSelecionada,
         setEmpresaIdSelecionada,
+        empresas,
       }}
     >
       {children}

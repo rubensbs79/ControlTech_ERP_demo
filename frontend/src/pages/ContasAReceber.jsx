@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Alert,
   Autocomplete,
@@ -77,7 +77,25 @@ const formatDateBRFromISO = (s) => {
 
 const ContasAReceber = () => {
   const { user, isMaster, loading: authLoading } = useAuth()
-  const { empresaIdSelecionada } = useSindicato()
+  const { empresaIdSelecionada, setEmpresaIdSelecionada } = useSindicato()
+
+  /** Master: tenant pode estar só no localStorage se o estado React atrasou (login/corrida com getMe). */
+  const empresaIdMasterEfetivo = useMemo(() => {
+    if (!isMaster()) return null
+    if (empresaIdSelecionada != null && !Number.isNaN(Number(empresaIdSelecionada))) {
+      return Number(empresaIdSelecionada)
+    }
+    try {
+      const ls = localStorage.getItem('empresaIdSelecionada')
+      if (ls) {
+        const n = parseInt(ls, 10)
+        if (!Number.isNaN(n)) return n
+      }
+    } catch {
+      /* ignore */
+    }
+    return null
+  }, [isMaster, empresaIdSelecionada])
   const [loading, setLoading] = useState(true)
   const [contas, setContas] = useState([])
   const [usuarios, setUsuarios] = useState([])
@@ -123,11 +141,11 @@ const ContasAReceber = () => {
 
   const empresaContextoId = useMemo(() => {
     if (isMaster()) {
-      return empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      return empresaIdMasterEfetivo
     }
     const eid = user?.empresa_id ?? user?.empresa?.id
     return eid != null ? Number(eid) : null
-  }, [isMaster, user?.empresa_id, user?.empresa?.id, empresaIdSelecionada])
+  }, [isMaster, user?.empresa_id, user?.empresa?.id, empresaIdMasterEfetivo])
 
   const clientesOpcoes = useMemo(
     () => filtrarUsuariosClientesFinanceiros(usuarios, empresaContextoId),
@@ -140,7 +158,7 @@ const ContasAReceber = () => {
       setLoading(false)
       return
     }
-    if (isMaster() && !empresaIdSelecionada) {
+    if (isMaster() && !empresaIdMasterEfetivo) {
       setContas([])
       setLoading(false)
       return
@@ -156,17 +174,21 @@ const ContasAReceber = () => {
         data_vencimento_inicio: filtroInicio || undefined,
         data_vencimento_fim: filtroFim || undefined,
       }
-      if (isMaster() && empresaIdSelecionada) {
-        filters.empresa_id = Number(empresaIdSelecionada)
+      if (isMaster() && empresaIdMasterEfetivo) {
+        filters.empresa_id = empresaIdMasterEfetivo
       }
       const data = await contaReceberService.listar(filters)
       setContas(data || [])
     } catch (e) {
-      toast.error('Erro ao carregar contas a receber')
+      const detail = e?.response?.data?.detail
+      toast.error(formatApiDetail(detail, 'Erro ao carregar contas a receber'))
     } finally {
       setLoading(false)
     }
   }
+
+  const carregarRef = useRef(carregar)
+  carregarRef.current = carregar
 
   useEffect(() => {
     carregar()
@@ -182,10 +204,30 @@ const ContasAReceber = () => {
     filtroInicio,
     filtroFim,
     empresaIdSelecionada,
+    empresaIdMasterEfetivo,
   ])
 
+  // Alinha contexto quando só o storage tem tenant (evita lista vazia até o próximo render).
   useEffect(() => {
-    if (isMaster() && !empresaIdSelecionada) {
+    if (!isMaster() || authLoading) return
+    if (empresaIdSelecionada != null && !Number.isNaN(Number(empresaIdSelecionada))) return
+    const ls = localStorage.getItem('empresaIdSelecionada')
+    if (!ls) return
+    const n = parseInt(ls, 10)
+    if (Number.isNaN(n)) return
+    setEmpresaIdSelecionada(n)
+  }, [isMaster, authLoading, empresaIdSelecionada, setEmpresaIdSelecionada])
+
+  useEffect(() => {
+    const onEmpresaChanged = () => {
+      carregarRef.current()
+    }
+    window.addEventListener('empresaSelecionadaChanged', onEmpresaChanged)
+    return () => window.removeEventListener('empresaSelecionadaChanged', onEmpresaChanged)
+  }, [])
+
+  useEffect(() => {
+    if (isMaster() && !empresaIdMasterEfetivo) {
       setUsuarios([])
       return
     }
@@ -194,16 +236,16 @@ const ContasAReceber = () => {
       return
     }
     usuarioService.listar(0, 500, null, empresaContextoId).then(setUsuarios).catch(() => {})
-  }, [empresaContextoId, empresaIdSelecionada, isMaster])
+  }, [empresaContextoId, empresaIdMasterEfetivo, isMaster])
 
   useEffect(() => {
     const carregarCampanhas = async () => {
-      if (isMaster() && !empresaIdSelecionada) {
+      if (isMaster() && !empresaIdMasterEfetivo) {
         setCampanhas([])
         return
       }
       try {
-        const empresaId = (isMaster() && empresaIdSelecionada) ? Number(empresaIdSelecionada) : null
+        const empresaId = empresaIdMasterEfetivo ? Number(empresaIdMasterEfetivo) : null
         const data = await campanhaEventoService.listarAtivas(empresaId)
         setCampanhas(data || [])
       } catch (e) {
@@ -211,7 +253,7 @@ const ContasAReceber = () => {
       }
     }
     carregarCampanhas()
-  }, [empresaIdSelecionada, user?.id, isMaster])
+  }, [empresaIdMasterEfetivo, user?.id, isMaster])
 
   const campanhasNoFiltro = useMemo(() => {
     let list = campanhas
@@ -274,8 +316,8 @@ const ContasAReceber = () => {
         desconto_valor: Number(descontoValor || 0),
         acrescimo_valor: Number(acrescimoValor || 0),
       }
-      if (isMaster() && empresaIdSelecionada) {
-        payload.empresa_id = Number(empresaIdSelecionada)
+      if (isMaster() && empresaIdMasterEfetivo) {
+        payload.empresa_id = Number(empresaIdMasterEfetivo)
       }
       await contaReceberService.criarParcelado(payload)
       toast.success('Parcelas geradas com sucesso')
@@ -298,7 +340,7 @@ const ContasAReceber = () => {
   const handleCriar = async () => {
     setError('')
     if (isMaster()) {
-      if (!empresaIdSelecionada) {
+      if (!empresaIdMasterEfetivo) {
         setError('Selecione uma empresa na barra superior para gerar contas a receber.')
         return
       }
@@ -361,7 +403,7 @@ const ContasAReceber = () => {
     }
     setSalvandoRecebimento(true)
     try {
-      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      const empresaParam = isMaster() && empresaIdMasterEfetivo ? Number(empresaIdMasterEfetivo) : null
       await contaReceberService.registrarRecebimento(
         contaSelecionada.id,
         {
@@ -390,7 +432,7 @@ const ContasAReceber = () => {
 
   const handleSimularRenegociacao = async () => {
     try {
-      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      const empresaParam = isMaster() && empresaIdMasterEfetivo ? Number(empresaIdMasterEfetivo) : null
       const preview = await contaReceberService.simularRenegociacaoGrupo(
         grupoRenegociacao,
         {
@@ -411,7 +453,7 @@ const ContasAReceber = () => {
 
   const handleRenegociar = async () => {
     try {
-      const empresaParam = isMaster() && empresaIdSelecionada ? Number(empresaIdSelecionada) : null
+      const empresaParam = isMaster() && empresaIdMasterEfetivo ? Number(empresaIdMasterEfetivo) : null
       await contaReceberService.renegociarGrupo(
         grupoRenegociacao,
         {
@@ -444,7 +486,7 @@ const ContasAReceber = () => {
         <Typography variant="h6" sx={{ mb: 2 }}>
           Gerar Parcelamento
         </Typography>
-        {isMaster() && !empresaIdSelecionada && (
+        {isMaster() && !empresaIdMasterEfetivo && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             Selecione uma empresa na barra superior para criar e visualizar contas a receber apenas desse cadastro.
           </Alert>

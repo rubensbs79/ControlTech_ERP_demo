@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react'
 import { sindicatoService } from '../services/sindicatoService'
 import { useAuth } from './AuthContext'
 
@@ -28,19 +28,21 @@ export const SindicatoProvider = ({ children }) => {
   // Carregar empresa selecionada do localStorage se existir
   const [empresaIdSelecionada, setEmpresaIdSelecionadaState] = useState(() => {
     const saved = localStorage.getItem('empresaIdSelecionada')
-    return saved ? parseInt(saved, 10) : null
+    if (!saved) return null
+    const n = parseInt(saved, 10)
+    return Number.isNaN(n) ? null : n
   })
   const [empresas, setEmpresas] = useState([])
 
   // Wrapper para setEmpresaIdSelecionada que também salva no localStorage
-  const setEmpresaIdSelecionada = (empresaId) => {
+  const setEmpresaIdSelecionada = useCallback((empresaId) => {
     if (empresaId) {
       localStorage.setItem('empresaIdSelecionada', empresaId.toString())
     } else {
       localStorage.removeItem('empresaIdSelecionada')
     }
     setEmpresaIdSelecionadaState(empresaId)
-  }
+  }, [])
 
   // Após login, Login pode gravar empresaId no storage antes do estado React atualizar — alinha tenant na mesma navegação.
   useEffect(() => {

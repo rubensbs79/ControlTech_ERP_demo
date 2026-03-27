@@ -86,20 +86,10 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // Timeout de segurança - sempre finalizar loading após 5 segundos
-    const timeoutId = setTimeout(() => {
-      if (mounted) {
-        setLoading(false)
-      }
-    }, 5000)
-
-    initAuth().finally(() => {
-      clearTimeout(timeoutId)
-    })
+    initAuth()
 
     return () => {
       mounted = false
-      clearTimeout(timeoutId)
     }
   }, [])
 

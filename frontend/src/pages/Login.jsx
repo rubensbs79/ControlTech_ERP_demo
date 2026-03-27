@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { authService } from '../services/authService'
+import { sindicatoService } from '../services/sindicatoService'
 import { configuracaoSistemaService } from '../services/configuracaoSistemaService'
 import { toast } from 'react-toastify'
 import CadastroPublico from '../components/auth/CadastroPublico'
@@ -39,12 +40,47 @@ const Login = () => {
   const [empresasDisponiveis, setEmpresasDisponiveis] = useState([])
   const [empresaSelecionada, setEmpresaSelecionada] = useState('')
   const [mostrarSeletorEmpresa, setMostrarSeletorEmpresa] = useState(false)
+  const [modoSeletor, setModoSeletor] = useState('login_com_empresa')
   const [configSistema, setConfigSistema] = useState({
     titulo_sistema: 'ERP Sindicato',
     logomarca_login_path: null
   })
-  const { login } = useAuth()
+  const { login, resolveTipoUsuario } = useAuth()
   const navigate = useNavigate()
+
+  const abrirSeletorEmpresaParaMasterSeNecessario = async () => {
+    try {
+      const userData = await authService.getMe()
+      const tipo = resolveTipoUsuario(userData)
+      const isMaster = tipo === 'master' || userData?.is_master === true
+      if (!isMaster) return false
+
+      const empresas = await sindicatoService.listar()
+      const list = Array.isArray(empresas) ? empresas : []
+      if (list.length === 0) return false
+
+      // Se já existe seleção válida salva, segue sem bloquear.
+      const saved = localStorage.getItem('empresaIdSelecionada')
+      if (saved && list.some((e) => String(e.id) === String(saved))) {
+        return false
+      }
+
+      // Se houver só uma empresa, seleciona automaticamente.
+      if (list.length === 1) {
+        localStorage.setItem('empresaIdSelecionada', String(list[0].id))
+        return false
+      }
+
+      setEmpresasDisponiveis(list)
+      setEmpresaSelecionada('')
+      setModoSeletor('contexto_master')
+      setMostrarSeletorEmpresa(true)
+      return true
+    } catch {
+      // Se não conseguir validar empresas, não bloquear o login.
+      return false
+    }
+  }
 
   // Carregar configurações globais do sistema
   useEffect(() => {
@@ -93,6 +129,11 @@ const Login = () => {
       
       // Login bem-sucedido
       if (result && result.success) {
+        const bloqueouParaSelecionarEmpresa = await abrirSeletorEmpresaParaMasterSeNecessario()
+        if (bloqueouParaSelecionarEmpresa) {
+          setLoading(false)
+          return
+        }
         console.log('✅ Login bem-sucedido, redirecionando...')
         setLoading(false)
         navigate('/')
@@ -121,6 +162,14 @@ const Login = () => {
     setError('')
 
     try {
+      if (modoSeletor === 'contexto_master') {
+        localStorage.setItem('empresaIdSelecionada', String(empresaSelecionada))
+        setLoading(false)
+        setMostrarSeletorEmpresa(false)
+        navigate('/')
+        return
+      }
+
       // Completar login com empresa selecionada
       const tokenResponse = await authService.loginComEmpresa(email, senha, parseInt(empresaSelecionada))
       
@@ -130,6 +179,7 @@ const Login = () => {
           console.log('✅ Login com empresa bem-sucedido, redirecionando...')
           setLoading(false)
           setMostrarSeletorEmpresa(false)
+          setModoSeletor('login_com_empresa')
           navigate('/')
         } else {
           const errorMsg = result?.error || 'Erro ao completar login'
@@ -223,6 +273,7 @@ const Login = () => {
                     setMostrarSeletorEmpresa(false)
                     setEmpresaSelecionada('')
                     setEmpresasDisponiveis([])
+                    setModoSeletor('login_com_empresa')
                   }}
                   disabled={loading}
                 >

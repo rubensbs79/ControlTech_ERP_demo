@@ -1,13 +1,52 @@
-from typing import Optional, Generator
+from typing import Optional, List
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.models.usuario import Usuario, TipoUsuario
-from app.schemas.auth import TokenData
+from app.models.usuario import Usuario
 
 security = HTTPBearer()
+
+
+def _pick_usuario_por_email(
+    db: Session,
+    email: str,
+    empresa_id_token: Optional[int],
+) -> Optional[Usuario]:
+    """
+    Resolve o registro de usuário para o JWT.
+
+    Com empresa_id no token: linha exata (email + empresa).
+    Sem empresa_id: se houver vários usuários com o mesmo email, não usar .first() (ordem indefinida):
+    prioriza is_master / tipo master — senão o menor id (determinístico).
+    """
+    if empresa_id_token is not None:
+        return (
+            db.query(Usuario)
+            .filter(
+                Usuario.email == email,
+                Usuario.empresa_id == int(empresa_id_token),
+            )
+            .first()
+        )
+
+    users: List[Usuario] = (
+        db.query(Usuario).filter(Usuario.email == email).order_by(Usuario.id.asc()).all()
+    )
+    if not users:
+        return None
+    if len(users) == 1:
+        return users[0]
+
+    for u in users:
+        if getattr(u, "is_master", False):
+            return u
+    for u in users:
+        t = (u.tipo_usuario_str or "").lower().strip() if hasattr(u, "tipo_usuario_str") else ""
+        if t == "master":
+            return u
+    return users[0]
 
 
 def get_current_user(
@@ -33,18 +72,12 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Se o token contém empresa_id, buscar usuário específico dessa empresa
-    # Isso é necessário quando um usuário tem acesso a múltiplas empresas
+    # Token pode trazer empresa_id (login por empresa); senão priorizar master se houver duplicata de email
     empresa_id_token = payload.get("empresa_id")
     if empresa_id_token is not None:
-        user = db.query(Usuario).filter(
-            Usuario.email == email,
-            Usuario.empresa_id == int(empresa_id_token)
-        ).first()
-    else:
-        # Se não tem empresa_id no token, buscar qualquer usuário com aquele email (compatibilidade)
-        user = db.query(Usuario).filter(Usuario.email == email).first()
-    
+        empresa_id_token = int(empresa_id_token)
+    user = _pick_usuario_por_email(db, email, empresa_id_token)
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -116,17 +149,11 @@ def get_optional_current_user(
     if email is None:
         return None
     
-    # Se o token contém empresa_id, buscar usuário específico dessa empresa
     empresa_id_token = payload.get("empresa_id")
     if empresa_id_token is not None:
-        user = db.query(Usuario).filter(
-            Usuario.email == email,
-            Usuario.empresa_id == int(empresa_id_token)
-        ).first()
-    else:
-        # Se não tem empresa_id no token, buscar qualquer usuário com aquele email (compatibilidade)
-        user = db.query(Usuario).filter(Usuario.email == email).first()
-    
+        empresa_id_token = int(empresa_id_token)
+    user = _pick_usuario_por_email(db, email, empresa_id_token)
+
     if user is None or not user.ativo:
         return None
     

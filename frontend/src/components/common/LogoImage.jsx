@@ -35,8 +35,10 @@ const LogoImage = ({ logomarcaPath, sx, ...props }) => {
           url = url.substring(1)
         }
 
-        console.log('Carregando logomarca:', url)
-        console.log('Path original:', logomarcaPath)
+        if (import.meta.env.DEV) {
+          // eslint-disable-next-line no-console
+          console.debug('Logomarca:', url)
+        }
 
         // Carregar arquivo com autenticação
         const response = await api.get(url, {
@@ -52,7 +54,12 @@ const LogoImage = ({ logomarcaPath, sx, ...props }) => {
         const blobUrl = URL.createObjectURL(blob)
         setImageUrl(blobUrl)
       } catch (err) {
-        console.error('Erro ao carregar logomarca:', err)
+        // 404 = arquivo ausente no servidor (deploy sem pasta uploads); não é falha de login
+        const status = err.response?.status
+        if (import.meta.env.DEV && status !== 404) {
+          // eslint-disable-next-line no-console
+          console.error('Erro ao carregar logomarca:', err)
+        }
         setError(err)
         setImageUrl(null)
       } finally {

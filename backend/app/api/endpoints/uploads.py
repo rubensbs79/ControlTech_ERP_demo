@@ -1,9 +1,11 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 import os
 from pathlib import Path
 from app.core.config import settings
-from app.api.deps import get_current_user
+from app.api.deps import get_optional_current_user
 from app.models.usuario import Usuario
 
 router = APIRouter()
@@ -12,7 +14,7 @@ router = APIRouter()
 @router.get("/{filename:path}")
 async def servir_comprovante(
     filename: str,
-    current_user: Usuario = Depends(get_current_user)
+    current_user: Optional[Usuario] = Depends(get_optional_current_user),
 ):
     """
     Serve arquivos de comprovante (PDF/JPG).
@@ -59,7 +61,15 @@ async def servir_comprovante(
     
     # Verificar se é uma requisição para logomarca (logo_xxx ou logo_sidebar_xxx)
     is_logo = safe_filename.startswith("logo_")
-    
+
+    # Comprovantes exigem sessão; logomarcas podem ser lidas sem Bearer (ex.: <img src> em telas de preview)
+    if not is_logo and current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não autenticado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     # Lista de diretórios para procurar
     search_dirs = []
     

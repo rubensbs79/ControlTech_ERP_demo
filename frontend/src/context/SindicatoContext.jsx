@@ -140,10 +140,15 @@ export const SindicatoProvider = ({ children }) => {
               empresaIdParaUsar = null
             }
 
-            // Uma empresa só: auto-selecionar, exceto quando o login master exige confirmação no gate.
-            if (!exigeSelecaoAposLogin && !empresaIdParaUsar && empresas.length === 1) {
+            // Uma empresa só: sempre fixar tenant (não exige confirmação no gate). Flag antiga no sessionStorage não pode deixar lista vazia.
+            if (!empresaIdParaUsar && empresas.length === 1) {
               empresaIdParaUsar = empresas[0].id
               setEmpresaIdSelecionada(empresaIdParaUsar)
+              try {
+                sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+              } catch {
+                /* ignore */
+              }
             }
 
             if (empresaIdParaUsar) {

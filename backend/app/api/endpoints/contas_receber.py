@@ -25,8 +25,19 @@ router = APIRouter()
 
 
 def _is_master_user(user: Usuario) -> bool:
-    t = (user.tipo_usuario_str or "").lower()
-    return bool(getattr(user, "is_master", False)) or t == "master"
+    """Master = coluna is_master OU tipo master (string/column), com tolerância a espaços."""
+    if getattr(user, "is_master", False):
+        return True
+    try:
+        t = (user.tipo_usuario_str or "").lower().strip()
+    except Exception:
+        t = ""
+    if t == "master":
+        return True
+    raw = getattr(user, "tipo_usuario", None)
+    if isinstance(raw, str) and raw.strip().lower() == "master":
+        return True
+    return False
 
 
 def _apply_empresa_scope(query, current_user: Usuario, empresa_id_contexto: Optional[int] = None):

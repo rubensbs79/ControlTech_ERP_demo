@@ -72,11 +72,26 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Token pode trazer empresa_id (login por empresa); senão priorizar master se houver duplicata de email
-    empresa_id_token = payload.get("empresa_id")
-    if empresa_id_token is not None:
-        empresa_id_token = int(empresa_id_token)
-    user = _pick_usuario_por_email(db, email, empresa_id_token)
+    # Identidade canônica: user_id no JWT (create_token_for_user) evita linha errada com mesmo email.
+    user_id_payload = payload.get("user_id")
+    if user_id_payload is not None:
+        uid = int(user_id_payload)
+        u = db.query(Usuario).filter(Usuario.id == uid).first()
+        em = (email or "").strip().lower()
+        uem = (u.email or "").strip().lower() if u else ""
+        if u is None or uem != em:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token inválido para este usuário",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        user = u
+    else:
+        # Tokens antigos sem user_id: empresa_id no token ou priorizar master se houver duplicata de email
+        empresa_id_token = payload.get("empresa_id")
+        if empresa_id_token is not None:
+            empresa_id_token = int(empresa_id_token)
+        user = _pick_usuario_por_email(db, email, empresa_id_token)
 
     if user is None:
         raise HTTPException(
@@ -105,7 +120,7 @@ def get_current_active_admin(
     current_user: Usuario = Depends(get_current_user)
 ) -> Usuario:
     """Verifica se o usuário atual é admin ou master"""
-    tipo = current_user.tipo_usuario_str
+    tipo = (current_user.tipo_usuario_str or "").lower().strip()
     is_master = getattr(current_user, 'is_master', False)
     
     if tipo not in ["admin", "master"] and not is_master:
@@ -120,7 +135,7 @@ def get_current_master_user(
     current_user: Usuario = Depends(get_current_user)
 ) -> Usuario:
     """Verifica se o usuário atual é master (acesso a todas empresas)"""
-    tipo = current_user.tipo_usuario_str
+    tipo = (current_user.tipo_usuario_str or "").lower().strip()
     is_master = getattr(current_user, 'is_master', False)
     
     if tipo != "master" and not is_master:
@@ -149,10 +164,20 @@ def get_optional_current_user(
     if email is None:
         return None
     
-    empresa_id_token = payload.get("empresa_id")
-    if empresa_id_token is not None:
-        empresa_id_token = int(empresa_id_token)
-    user = _pick_usuario_por_email(db, email, empresa_id_token)
+    user_id_payload = payload.get("user_id")
+    if user_id_payload is not None:
+        uid = int(user_id_payload)
+        u = db.query(Usuario).filter(Usuario.id == uid).first()
+        em = (email or "").strip().lower()
+        uem = (u.email or "").strip().lower() if u else ""
+        if u is None or uem != em:
+            return None
+        user = u
+    else:
+        empresa_id_token = payload.get("empresa_id")
+        if empresa_id_token is not None:
+            empresa_id_token = int(empresa_id_token)
+        user = _pick_usuario_por_email(db, email, empresa_id_token)
 
     if user is None or not user.ativo:
         return None

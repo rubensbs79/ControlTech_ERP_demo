@@ -187,11 +187,13 @@ export const AuthProvider = ({ children }) => {
   }
 
   const isAdmin = useCallback(() => {
-    return user?.tipo_usuario === 'admin' || user?.tipo_usuario === 'master'
+    const t = (user?.tipo_usuario || user?.tipo_usuario_str || '').toLowerCase()
+    return t === 'admin' || t === 'master'
   }, [user])
 
   const isMaster = useCallback(() => {
-    return user?.tipo_usuario === 'master' || user?.is_master === true
+    const t = (user?.tipo_usuario || user?.tipo_usuario_str || '').toLowerCase()
+    return t === 'master' || user?.is_master === true
   }, [user])
 
   const value = {

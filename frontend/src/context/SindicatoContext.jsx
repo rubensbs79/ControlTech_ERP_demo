@@ -14,8 +14,10 @@ export const useSindicato = () => {
 
 export const SindicatoProvider = ({ children }) => {
   const { loading: authLoading, isAuthenticated, user } = useAuth()
-  const isMasterUser =
-    user?.tipo_usuario === 'master' || user?.is_master === true
+  const isMasterUser = (() => {
+    const t = (user?.tipo_usuario || user?.tipo_usuario_str || '').toLowerCase()
+    return t === 'master' || user?.is_master === true
+  })()
   const [sindicato, setSindicato] = useState({ 
     nome_menu_sindicato: 'Sindicato',
     nome_botao_contribuicoes: 'Contribuições',

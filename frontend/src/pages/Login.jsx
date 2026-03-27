@@ -100,15 +100,21 @@ const Login = () => {
           if (result.empresas?.length === 1) {
             setEmpresaIdSelecionada(result.empresas[0].id)
             sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
-          } else {
-            const userData = await authService.getMe()
-            const isMaster =
-              resolveTipoUsuario(userData) === 'master' || userData?.is_master === true
-            if (isMaster && (!result.empresas || result.empresas.length === 0)) {
-              setEmpresaIdSelecionada(null)
-              sessionStorage.setItem(SELECAO_EMPRESA_OBRIGATORIA_KEY, '1')
+          } else if (Array.isArray(result.empresas) && result.empresas.length === 0) {
+            // Backend confirmou zero empresas cadastradas (caso raro)
+            try {
+              const userData = await authService.getMe()
+              const isMaster =
+                resolveTipoUsuario(userData) === 'master' || userData?.is_master === true
+              if (isMaster) {
+                setEmpresaIdSelecionada(null)
+                sessionStorage.setItem(SELECAO_EMPRESA_OBRIGATORIA_KEY, '1')
+              }
+            } catch (e) {
+              console.error('Pós-login (empresa vazia):', e)
             }
           }
+          // Se `empresas` veio null/omitido (API antiga), não forçar flag — o SindicatoContext + gate resolvem pelo /sindicato/listar
         } catch (e) {
           console.error('Pós-login (empresa):', e)
         }

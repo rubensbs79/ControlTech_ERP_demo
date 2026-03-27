@@ -99,21 +99,23 @@ export const AuthProvider = ({ children }) => {
       console.log('🔐 Tentando fazer login com:', email)
       
       let access_token = token
-      
+      let empresasFromLogin = undefined
+
       // Se não recebeu token, fazer login normalmente
       if (!access_token) {
         const response = await authService.login(email, senha)
         console.log('✅ Login resposta recebida:', response)
-        
+
         // Se a resposta requer seleção de empresa, retornar isso
         if (response.requires_empresa_selection) {
-          return { 
-            success: false, 
+          return {
+            success: false,
             requires_empresa_selection: true,
-            empresas: response.empresas 
+            empresas: response.empresas,
           }
         }
-        
+
+        empresasFromLogin = response.empresas
         access_token = response.token?.access_token || response.access_token
         if (!access_token) {
           throw new Error('Token não recebido do servidor')
@@ -133,7 +135,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem('user', JSON.stringify(userData))
         
         toast.success('Login realizado com sucesso!')
-        return { success: true }
+        return { success: true, empresas: empresasFromLogin }
       } catch (getMeError) {
         console.error('❌ Erro ao obter dados do usuário:', getMeError)
         // Mesmo se getMe falhar, manter o token e tentar continuar

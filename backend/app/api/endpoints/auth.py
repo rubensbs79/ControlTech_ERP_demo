@@ -12,6 +12,7 @@ from app.schemas.usuario import UsuarioResponse
 from app.services.auth_service import authenticate_user, create_token_for_user, get_user_empresas
 from app.api.deps import get_current_user
 from app.models.usuario import Usuario, TipoUsuario
+from app.models.sindicato import Sindicato
 from app.core.security import get_password_hash, verify_password
 from app.services.email_service import (
     enviar_email_recuperacao_senha,
@@ -55,7 +56,7 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
     user = candidato if candidato is not None else com_senha_ok[0]
     print(f"🔐 Login ok: email={login_data.email}, usuario_id={user.id}, master={_usuario_eh_master(user)}")
     
-    # Se for master, fazer login direto (tenant no front via empresa selecionada)
+    # Master: mesma regra de tenant que os demais — 1 empresa no sistema → token direto; várias → escolher antes do token
     if _usuario_eh_master(user):
         if not user.ativo:
             raise HTTPException(
@@ -68,28 +69,55 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cadastro pendente de aprovação do administrador"
             )
-        token = create_token_for_user(user)
-        return LoginResponse(requires_empresa_selection=False, token=token)
-    
-    # Para usuários não-master, SEMPRE retornar lista de empresas para seleção
-    # Mesmo que tenham apenas uma empresa, devem selecionar
+        todas = db.query(Sindicato).order_by(Sindicato.id.asc()).all()
+        empresas_selecao = [
+            EmpresaSelecao(id=e.id, nome_fantasia=e.nome_fantasia, razao_social=e.razao_social)
+            for e in todas
+        ]
+        if len(todas) == 0:
+            token = create_token_for_user(user)
+            return LoginResponse(requires_empresa_selection=False, token=token, empresas=None)
+        if len(todas) == 1:
+            token = create_token_for_user(user)
+            return LoginResponse(requires_empresa_selection=False, token=token, empresas=empresas_selecao)
+        return LoginResponse(requires_empresa_selection=True, empresas=empresas_selecao, token=None)
+
+    # Não-master: uma empresa vinculada ao usuário → token direto; várias linhas (mesmo e-mail) → escolher empresa
     empresas_disponiveis = get_user_empresas(db, login_data.email)
     empresas_ativas = [
-        e for e in empresas_disponiveis 
+        e for e in empresas_disponiveis
         if any(u.empresa_id == e.id and u.ativo and not getattr(u, 'pendente_aprovacao', False) for u in usuarios)
     ]
-    
+
     if not empresas_ativas:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Nenhuma empresa disponível para acesso"
         )
-    
+
     empresas_selecao = [
         EmpresaSelecao(id=e.id, nome_fantasia=e.nome_fantasia, razao_social=e.razao_social)
         for e in empresas_ativas
     ]
-    
+
+    if len(empresas_ativas) == 1:
+        alvo = next(
+            (
+                u for u in usuarios
+                if u.empresa_id == empresas_ativas[0].id
+                and u.ativo
+                and not getattr(u, 'pendente_aprovacao', False)
+            ),
+            None,
+        )
+        if not alvo:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Nenhuma empresa disponível para acesso"
+            )
+        token = create_token_for_user(alvo)
+        return LoginResponse(requires_empresa_selection=False, token=token, empresas=empresas_selecao)
+
     return LoginResponse(
         requires_empresa_selection=True,
         empresas=empresas_selecao,
@@ -105,12 +133,24 @@ def login_com_empresa(login_data: LoginComEmpresaRequest, db: Session = Depends(
         Usuario.email == login_data.email,
         Usuario.empresa_id == login_data.empresa_id
     ).first()
-    
+
+    # Master costuma ter empresa_id NULL: permite escolher tenant se a empresa existir e a senha bater no cadastro master
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuário não encontrado para esta empresa"
-        )
+        por_email = db.query(Usuario).filter(Usuario.email == login_data.email).all()
+        master_row = next((u for u in por_email if _usuario_eh_master(u)), None)
+        if master_row and _usuario_eh_master(master_row):
+            existe_empresa = db.query(Sindicato).filter(Sindicato.id == login_data.empresa_id).first()
+            if not existe_empresa:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Empresa não encontrada"
+                )
+            user = master_row
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuário não encontrado para esta empresa"
+            )
     
     # Verificar senha
     if not verify_password(login_data.senha, user.senha_hash):

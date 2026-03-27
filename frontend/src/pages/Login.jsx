@@ -94,18 +94,23 @@ const Login = () => {
         return
       }
       
-      // Login bem-sucedido
+      // Login bem-sucedido: 1 empresa no cadastro → tenant já definido; várias → modal antes (sem token)
       if (result && result.success) {
         try {
-          const userData = await authService.getMe()
-          const tipo = resolveTipoUsuario(userData)
-          const isMaster = tipo === 'master' || userData?.is_master === true
-          if (isMaster) {
-            setEmpresaIdSelecionada(null)
-            sessionStorage.setItem(SELECAO_EMPRESA_OBRIGATORIA_KEY, '1')
+          if (result.empresas?.length === 1) {
+            setEmpresaIdSelecionada(result.empresas[0].id)
+            sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+          } else {
+            const userData = await authService.getMe()
+            const isMaster =
+              resolveTipoUsuario(userData) === 'master' || userData?.is_master === true
+            if (isMaster && (!result.empresas || result.empresas.length === 0)) {
+              setEmpresaIdSelecionada(null)
+              sessionStorage.setItem(SELECAO_EMPRESA_OBRIGATORIA_KEY, '1')
+            }
           }
         } catch (e) {
-          console.error('Pós-login master (seleção empresa):', e)
+          console.error('Pós-login (empresa):', e)
         }
         console.log('✅ Login bem-sucedido, redirecionando...')
         setLoading(false)
@@ -145,6 +150,10 @@ const Login = () => {
             sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
           } catch {
             /* ignore */
+          }
+          const idE = parseInt(empresaSelecionada, 10)
+          if (!Number.isNaN(idE)) {
+            setEmpresaIdSelecionada(idE)
           }
           console.log('✅ Login com empresa bem-sucedido, redirecionando...')
           setLoading(false)

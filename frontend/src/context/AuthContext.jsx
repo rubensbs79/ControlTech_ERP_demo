@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { authService } from '../services/authService'
 import { toast } from 'react-toastify'
+import { SELECAO_EMPRESA_OBRIGATORIA_KEY } from '../utils/constants'
 
 const AuthContext = createContext(null)
 
@@ -175,6 +176,11 @@ export const AuthProvider = ({ children }) => {
     } finally {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
+      try {
+        sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+      } catch {
+        /* ignore */
+      }
       setUser(null)
       setIsAuthenticated(false)
       toast.info('Logout realizado com sucesso!')

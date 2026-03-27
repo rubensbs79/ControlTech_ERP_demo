@@ -15,23 +15,35 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useSindicato } from '../../context/SindicatoContext'
 import { toast } from 'react-toastify'
+import { SELECAO_EMPRESA_OBRIGATORIA_KEY } from '../../utils/constants'
 
 /**
  * Master precisa escolher empresa para operar (tenant).
- * Abre automaticamente após login quando não houver empresa selecionada.
+ * Abre se não houver empresa ou, após login, enquanto SELECAO_EMPRESA_OBRIGATORIA_KEY estiver ativa.
  */
 export function EmpresaSelectorGate() {
   const { isAuthenticated, loading: authLoading, isMaster } = useAuth()
   const { empresas, empresaIdSelecionada, setEmpresaIdSelecionada, carregarSindicato } = useSindicato()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState('')
+  const [exigeSelecaoAposLogin, setExigeSelecaoAposLogin] = useState(false)
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return
+    try {
+      setExigeSelecaoAposLogin(sessionStorage.getItem(SELECAO_EMPRESA_OBRIGATORIA_KEY) === '1')
+    } catch {
+      setExigeSelecaoAposLogin(false)
+    }
+  }, [authLoading, isAuthenticated])
 
   const shouldGate = useMemo(() => {
     if (authLoading) return false
     if (!isAuthenticated) return false
     if (!isMaster()) return false
+    if (exigeSelecaoAposLogin) return true
     return !empresaIdSelecionada
-  }, [authLoading, isAuthenticated, isMaster, empresaIdSelecionada])
+  }, [authLoading, isAuthenticated, isMaster, empresaIdSelecionada, exigeSelecaoAposLogin])
 
   useEffect(() => {
     if (!shouldGate) {
@@ -61,6 +73,12 @@ export function EmpresaSelectorGate() {
       toast.error('Selecione uma empresa para continuar')
       return
     }
+    try {
+      sessionStorage.removeItem(SELECAO_EMPRESA_OBRIGATORIA_KEY)
+    } catch {
+      /* ignore */
+    }
+    setExigeSelecaoAposLogin(false)
     setEmpresaIdSelecionada(id)
     try {
       await carregarSindicato(id)

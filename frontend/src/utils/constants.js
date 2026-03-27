@@ -5,6 +5,9 @@
  * Base da API deve terminar em `/api` (rotas FastAPI: /api/auth/..., /api/contribuicoes/...).
  * Se VITE_API_URL for `http://host:8202` sem `/api`, as chamadas viram `/auth/login` no backend → 404.
  */
+/** Master: após login, força o modal de empresa (EmpresaSelectorGate) até confirmar. */
+export const SELECAO_EMPRESA_OBRIGATORIA_KEY = 'selecaoEmpresaObrigatoriaAposLogin'
+
 function normalizeApiBase(raw) {
   const fallback = '/api'
   if (raw == null) return fallback

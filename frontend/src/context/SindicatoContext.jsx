@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react'
 import { sindicatoService } from '../services/sindicatoService'
 import { useAuth } from './AuthContext'
+import { SELECAO_EMPRESA_OBRIGATORIA_KEY } from '../utils/constants'
 
 const SindicatoContext = createContext(null)
 
@@ -47,6 +48,9 @@ export const SindicatoProvider = ({ children }) => {
   // Após login, Login pode gravar empresaId no storage antes do estado React atualizar — alinha tenant na mesma navegação.
   useEffect(() => {
     if (authLoading || !isAuthenticated) return
+    if (typeof window !== 'undefined' && sessionStorage.getItem(SELECAO_EMPRESA_OBRIGATORIA_KEY) === '1') {
+      return
+    }
     const saved = localStorage.getItem('empresaIdSelecionada')
     if (!saved) return
     const id = parseInt(saved, 10)
@@ -105,6 +109,8 @@ export const SindicatoProvider = ({ children }) => {
       // Se for master, carregar lista de empresas e sindicato da empresa selecionada (quando existir).
       if (isMasterUser) {
         try {
+          const exigeSelecaoAposLogin =
+            typeof window !== 'undefined' && sessionStorage.getItem(SELECAO_EMPRESA_OBRIGATORIA_KEY) === '1'
           const empresas = await sindicatoService.listar()
           setEmpresas(empresas || [])
           if (empresas.length > 0) {
@@ -129,8 +135,8 @@ export const SindicatoProvider = ({ children }) => {
               empresaIdParaUsar = null
             }
 
-            // Se houver apenas 1 empresa e nada selecionado, auto-selecionar para evitar travar o sistema.
-            if (!empresaIdParaUsar && empresas.length === 1) {
+            // Uma empresa só: auto-selecionar, exceto quando o login master exige confirmação no gate.
+            if (!exigeSelecaoAposLogin && !empresaIdParaUsar && empresas.length === 1) {
               empresaIdParaUsar = empresas[0].id
               setEmpresaIdSelecionada(empresaIdParaUsar)
             }

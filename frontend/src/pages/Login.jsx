@@ -76,8 +76,13 @@ const Login = () => {
       setModoSeletor('contexto_master')
       setMostrarSeletorEmpresa(true)
       return true
-    } catch {
-      // Se não conseguir validar empresas, não bloquear o login.
+    } catch (err) {
+      console.error('abrirSeletorEmpresaParaMasterSeNecessario:', err)
+      const msg =
+        err?.response?.data?.detail ||
+        err?.message ||
+        'Não foi possível validar empresas para o master. Verifique o token e o endpoint /sindicato/listar.'
+      toast.error(typeof msg === 'string' ? msg : 'Erro ao carregar empresas (master)')
       return false
     }
   }

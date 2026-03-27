@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { sindicatoService } from '../services/sindicatoService'
 import { useAuth } from './AuthContext'
 
@@ -14,10 +14,11 @@ export const useSindicato = () => {
 
 export const SindicatoProvider = ({ children }) => {
   const { loading: authLoading, isAuthenticated, user, resolveTipoUsuario } = useAuth()
-  const isMasterUser = (() => {
+  // Deve reagir quando `user` carregar após o login; IIFE na montagem deixava master como false para sempre.
+  const isMasterUser = useMemo(() => {
     const t = resolveTipoUsuario(user)
     return t === 'master' || user?.is_master === true
-  })()
+  }, [user, resolveTipoUsuario])
   const [sindicato, setSindicato] = useState({ 
     nome_menu_sindicato: 'Sindicato',
     nome_botao_contribuicoes: 'Contribuições',

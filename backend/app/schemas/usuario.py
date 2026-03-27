@@ -92,6 +92,7 @@ class EmpresaInfo(BaseModel):
 class UsuarioResponse(UsuarioBase):
     id: int
     tipo_usuario: str
+    is_master: Optional[bool] = False
     ativo: bool
     classe_id: Optional[int] = None
     classe: Optional[ClasseInfo] = None
@@ -139,6 +140,7 @@ class UsuarioResponse(UsuarioBase):
                 endereco=obj.endereco,
                 data_nascimento=data_nasc,
                 tipo_usuario=obj.tipo_usuario_str if hasattr(obj, 'tipo_usuario_str') else (obj.tipo_usuario if isinstance(obj.tipo_usuario, str) else obj.tipo_usuario.value),
+                is_master=bool(getattr(obj, 'is_master', False)),
                 ativo=obj.ativo,
                 classe_id=getattr(obj, 'classe_id', None),
                 classe=classe_info,
@@ -162,6 +164,7 @@ class UsuarioResponse(UsuarioBase):
                 "endereco": obj.endereco,
                 "data_nascimento": getattr(obj, 'data_nascimento', None),
                 "tipo_usuario": obj.tipo_usuario_str if hasattr(obj, 'tipo_usuario_str') else (obj.tipo_usuario if isinstance(obj.tipo_usuario, str) else obj.tipo_usuario.value),
+                "is_master": bool(getattr(obj, 'is_master', False)),
                 "ativo": obj.ativo,
                 "classe_id": getattr(obj, 'classe_id', None),
                 "classe": classe_info,

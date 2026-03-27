@@ -125,8 +125,9 @@ const ContasAReceber = () => {
     if (isMaster()) {
       return empresaIdSelecionada ? Number(empresaIdSelecionada) : null
     }
-    return user?.empresa_id != null ? Number(user.empresa_id) : null
-  }, [isMaster, user?.empresa_id, empresaIdSelecionada])
+    const eid = user?.empresa_id ?? user?.empresa?.id
+    return eid != null ? Number(eid) : null
+  }, [isMaster, user?.empresa_id, user?.empresa?.id, empresaIdSelecionada])
 
   const clientesOpcoes = useMemo(
     () => filtrarUsuariosClientesFinanceiros(usuarios, empresaContextoId),

@@ -13,6 +13,16 @@ export const useAuth = () => {
 }
 
 export const AuthProvider = ({ children }) => {
+  const resolveTipoUsuario = useCallback((u) => {
+    const raw =
+      u?.tipo_usuario_str ??
+      u?.tipo_usuario?.value ??
+      u?.tipo_usuario?.name ??
+      u?.tipo_usuario ??
+      ''
+    return String(raw).toLowerCase()
+  }, [])
+
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -187,14 +197,14 @@ export const AuthProvider = ({ children }) => {
   }
 
   const isAdmin = useCallback(() => {
-    const t = (user?.tipo_usuario || user?.tipo_usuario_str || '').toLowerCase()
+    const t = resolveTipoUsuario(user)
     return t === 'admin' || t === 'master'
-  }, [user])
+  }, [user, resolveTipoUsuario])
 
   const isMaster = useCallback(() => {
-    const t = (user?.tipo_usuario || user?.tipo_usuario_str || '').toLowerCase()
+    const t = resolveTipoUsuario(user)
     return t === 'master' || user?.is_master === true
-  }, [user])
+  }, [user, resolveTipoUsuario])
 
   const value = {
     user,
@@ -203,6 +213,7 @@ export const AuthProvider = ({ children }) => {
     login,
     logout,
     updateUser,
+    resolveTipoUsuario,
     isAdmin,
     isMaster,
   }

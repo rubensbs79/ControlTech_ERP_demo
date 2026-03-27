@@ -41,13 +41,13 @@ const drawerWidth = 240
 export const Sidebar = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const { isAdmin, isMaster, user } = useAuth()
+  const { isMaster, user, resolveTipoUsuario } = useAuth()
   const { nomeMenuSindicato, nomeBotaoContribuicoes, nomeBotaoMinhasContribuicoes, logomarcaSidebarPath } = useSindicato()
   const [relatoriosOpen, setRelatoriosOpen] = useState(false)
   const [financeiroOpen, setFinanceiroOpen] = useState(false)
   
   // Verificar se é master, admin ou gerente
-  const tipo = user?.tipo_usuario || user?.tipo_usuario_str || ''
+  const tipo = resolveTipoUsuario(user)
   const podeVerAdmin = isMaster() || tipo === 'admin' || tipo === 'gerente'
   const podeVerFinanceiro = isMaster() || tipo === 'admin'
 

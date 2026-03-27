@@ -93,6 +93,7 @@ export const SindicatoProvider = ({ children }) => {
           const empresas = await sindicatoService.listar()
           setEmpresas(empresas || [])
           if (empresas.length > 0) {
+            const ids = new Set((empresas || []).map((e) => Number(e.id)))
             // SEMPRE priorizar o valor do localStorage (que já está em empresaIdSelecionada)
             // Não sobrescrever se já tiver um valor salvo
             let empresaIdParaUsar = empresaIdSelecionada
@@ -105,6 +106,12 @@ export const SindicatoProvider = ({ children }) => {
                 // Atualizar estado se encontrar no localStorage
                 setEmpresaIdSelecionadaState(empresaIdParaUsar)
               }
+            }
+
+            // Se o localStorage tiver uma empresa que não existe mais, limpar e forçar seleção.
+            if (empresaIdParaUsar && !ids.has(Number(empresaIdParaUsar))) {
+              setEmpresaIdSelecionada(null)
+              empresaIdParaUsar = null
             }
 
             // Se houver apenas 1 empresa e nada selecionado, auto-selecionar para evitar travar o sistema.

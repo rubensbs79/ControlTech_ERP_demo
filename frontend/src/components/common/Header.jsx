@@ -59,9 +59,16 @@ export const Header = () => {
         try {
           const data = await sindicatoService.listar()
           setEmpresas(data)
+          const ids = new Set((data || []).map((e) => Number(e.id)))
           // Sincronizar empresa selecionada local com contexto
           // SEMPRE usar o valor do contexto, que vem do localStorage
           if (empresaIdSelecionada) {
+            // Se empresa selecionada não existir mais, limpar para o gate obrigar seleção
+            if (!ids.has(Number(empresaIdSelecionada))) {
+              setEmpresaIdSelecionada(null)
+              setEmpresaSelecionadaLocal(null)
+              return
+            }
             setEmpresaSelecionadaLocal(empresaIdSelecionada)
           } else if (data.length > 0) {
             // Só definir primeira empresa se realmente não houver nenhuma selecionada

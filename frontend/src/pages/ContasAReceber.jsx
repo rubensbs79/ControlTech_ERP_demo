@@ -158,11 +158,6 @@ const ContasAReceber = () => {
       setLoading(false)
       return
     }
-    if (isMaster() && !empresaIdMasterEfetivo) {
-      setContas([])
-      setLoading(false)
-      return
-    }
     setLoading(true)
     try {
       const filters = {

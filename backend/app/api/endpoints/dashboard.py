@@ -15,6 +15,7 @@ from app.schemas.dashboard import (
     GraficoStatusItem
 )
 from app.api.deps import get_current_user
+from app.api.tenant_scope import empresa_id_master_ou_parametro
 from app.models.contribuicao import Contribuicao, StatusContribuicao
 from app.models.usuario import Usuario
 from app.models.categoria_contribuicao import CategoriaContribuicao
@@ -46,7 +47,8 @@ def obter_metricas(
         (hasattr(current_user, 'tipo_usuario') and str(current_user.tipo_usuario).lower() == "master") or
         (hasattr(current_user, 'tipo_usuario_str') and str(current_user.tipo_usuario_str).lower() == "master")
     )
-    
+    empresa_efetiva = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+
     # Função auxiliar para criar query base
     # Para "Meu Dashboard": se não passar empresa_id nem classe_ids, filtra apenas pelo usuário atual
     # Para "Dashboard Administrativo": filtra por empresa, mas NÃO por usuário específico
@@ -70,8 +72,8 @@ def obter_metricas(
                 query = query.filter(Contribuicao.empresa_id == empresa_id_user)
         elif is_master:
             # Master: filtrar por empresa_id se fornecido, senão não filtra por empresa
-            if empresa_id is not None:
-                query = query.filter(Contribuicao.empresa_id == int(empresa_id))
+            if empresa_efetiva is not None:
+                query = query.filter(Contribuicao.empresa_id == int(empresa_efetiva))
         else:
             # Dashboard Administrativo para admin/gerente: filtrar por empresa do usuário logado
             # MAS NÃO filtrar por usuário específico - mostra TODAS as contribuições da empresa
@@ -90,7 +92,7 @@ def obter_metricas(
     # Se não passar empresa_id nem classe_ids, E o usuário for comum, assume que é "Meu Dashboard"
     # Se não passar empresa_id nem classe_ids, E o usuário for admin/gerente/master, assume que é "Dashboard Administrativo"
     pode_ver_todas = pode_ver_todas_contribuicoes(current_user) or is_master
-    filtrar_apenas_usuario_logado = (empresa_id is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
+    filtrar_apenas_usuario_logado = (empresa_efetiva is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
     
     # DEBUG: Log para investigar problema
     import logging
@@ -153,8 +155,8 @@ def obter_metricas(
             
             # Filtrar por empresa
             if is_master:
-                if empresa_id is not None:
-                    despesas_query = despesas_query.filter(Despesa.empresa_id == int(empresa_id))
+                if empresa_efetiva is not None:
+                    despesas_query = despesas_query.filter(Despesa.empresa_id == int(empresa_efetiva))
             else:
                 empresa_id_user = getattr(current_user, 'empresa_id', None)
                 if empresa_id_user:
@@ -204,12 +206,13 @@ def obter_grafico_mensal(
         (hasattr(current_user, 'tipo_usuario') and str(current_user.tipo_usuario).lower() == "master") or
         (hasattr(current_user, 'tipo_usuario_str') and str(current_user.tipo_usuario_str).lower() == "master")
     )
-    
+    empresa_efetiva = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+
     # Determinar se deve filtrar apenas pelo usuário logado
     # Se não passar empresa_id nem classe_ids, E o usuário for comum, assume que é "Meu Dashboard"
     # Se não passar empresa_id nem classe_ids, E o usuário for admin/gerente/master, assume que é "Dashboard Administrativo"
     pode_ver_todas = pode_ver_todas_contribuicoes(current_user) or is_master
-    filtrar_apenas_usuario_logado = (empresa_id is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
+    filtrar_apenas_usuario_logado = (empresa_efetiva is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
     
     query = db.query(
         extract('year', Contribuicao.data_pagamento).label('ano'),
@@ -238,8 +241,8 @@ def obter_grafico_mensal(
             # Filtrar apenas contribuições da empresa do usuário
             query = query.filter(Contribuicao.empresa_id == empresa_id_user)
     elif is_master:
-        if empresa_id is not None:
-            query = query.filter(Contribuicao.empresa_id == int(empresa_id))
+        if empresa_efetiva is not None:
+            query = query.filter(Contribuicao.empresa_id == int(empresa_efetiva))
     else:
         # Admin/gerente vê todas as contribuições da sua empresa
         empresa_id_user = getattr(current_user, 'empresa_id', None)
@@ -288,12 +291,13 @@ def obter_grafico_categoria(
         (hasattr(current_user, 'tipo_usuario') and str(current_user.tipo_usuario).lower() == "master") or
         (hasattr(current_user, 'tipo_usuario_str') and str(current_user.tipo_usuario_str).lower() == "master")
     )
-    
+    empresa_efetiva = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+
     # Determinar se deve filtrar apenas pelo usuário logado
     # Se não passar empresa_id nem classe_ids, E o usuário for comum, assume que é "Meu Dashboard"
     # Se não passar empresa_id nem classe_ids, E o usuário for admin/gerente/master, assume que é "Dashboard Administrativo"
     pode_ver_todas = pode_ver_todas_contribuicoes(current_user) or is_master
-    filtrar_apenas_usuario_logado = (empresa_id is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
+    filtrar_apenas_usuario_logado = (empresa_efetiva is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
     
     query = db.query(
         CategoriaContribuicao.nome.label('categoria'),
@@ -324,8 +328,8 @@ def obter_grafico_categoria(
             # Filtrar apenas contribuições da empresa do usuário
             query = query.filter(Contribuicao.empresa_id == empresa_id_user)
     elif is_master:
-        if empresa_id is not None:
-            query = query.filter(Contribuicao.empresa_id == int(empresa_id))
+        if empresa_efetiva is not None:
+            query = query.filter(Contribuicao.empresa_id == int(empresa_efetiva))
     else:
         # Admin/gerente vê todas as contribuições da sua empresa
         empresa_id_user = getattr(current_user, 'empresa_id', None)
@@ -369,12 +373,13 @@ def obter_grafico_status(
         (hasattr(current_user, 'tipo_usuario') and str(current_user.tipo_usuario).lower() == "master") or
         (hasattr(current_user, 'tipo_usuario_str') and str(current_user.tipo_usuario_str).lower() == "master")
     )
-    
+    empresa_efetiva = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+
     # Determinar se deve filtrar apenas pelo usuário logado
     # Se não passar empresa_id nem classe_ids, E o usuário for comum, assume que é "Meu Dashboard"
     # Se não passar empresa_id nem classe_ids, E o usuário for admin/gerente/master, assume que é "Dashboard Administrativo"
     pode_ver_todas = pode_ver_todas_contribuicoes(current_user) or is_master
-    filtrar_apenas_usuario_logado = (empresa_id is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
+    filtrar_apenas_usuario_logado = (empresa_efetiva is None and (not classe_ids or len(classe_ids) == 0) and not pode_ver_todas)
     
     query = db.query(
         Contribuicao.status,
@@ -403,8 +408,8 @@ def obter_grafico_status(
             # Filtrar apenas contribuições da empresa do usuário
             query = query.filter(Contribuicao.empresa_id == empresa_id_user)
     elif is_master:
-        if empresa_id is not None:
-            query = query.filter(Contribuicao.empresa_id == int(empresa_id))
+        if empresa_efetiva is not None:
+            query = query.filter(Contribuicao.empresa_id == int(empresa_efetiva))
     else:
         # Admin/gerente vê todas as contribuições da sua empresa
         empresa_id_user = getattr(current_user, 'empresa_id', None)

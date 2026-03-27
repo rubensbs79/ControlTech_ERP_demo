@@ -14,6 +14,7 @@ from app.schemas.contribuicao import (
     ContaReceberVinculoOpcao,
 )
 from app.api.deps import get_current_user, get_current_active_admin, get_optional_current_user
+from app.api.tenant_scope import empresa_id_master_ou_parametro
 from app.models.contribuicao import Contribuicao, StatusContribuicao
 from app.models.conta_receber import ContaReceber
 from app.models.usuario import Usuario
@@ -63,11 +64,10 @@ def listar_contribuicoes(
     )
     
     if is_master:
-        # Master pode especificar empresa_id ou ver todas
-        if empresa_id is not None:
-            empresa_id_int = int(empresa_id)
-            query = query.filter(Contribuicao.empresa_id == empresa_id_int)
-        # Se não especificar, mostra todas (não filtra)
+        eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+        if eid is not None:
+            query = query.filter(Contribuicao.empresa_id == int(eid))
+        # Sem empresa explícita e várias no sistema: não filtra (master vê todas)
     else:
         # Usuário normal vê apenas contribuições de sua empresa
         empresa_id_user = getattr(current_user, 'empresa_id', None)
@@ -121,8 +121,9 @@ def listar_pendentes(
     is_master = getattr(current_user, 'is_master', False) or current_user.tipo_usuario_str == "master"
     
     if is_master:
-        if empresa_id:
-            query = query.filter(Contribuicao.empresa_id == empresa_id)
+        eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+        if eid is not None:
+            query = query.filter(Contribuicao.empresa_id == int(eid))
     else:
         empresa_id_user = getattr(current_user, 'empresa_id', None)
         if empresa_id_user:

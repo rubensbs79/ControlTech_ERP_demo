@@ -89,18 +89,11 @@ const Contribuicoes = () => {
   }
 
   useEffect(() => {
-    if (isMaster() && !empresaIdSelecionada) {
-      return
-    }
     carregarCampanhas()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empresaIdSelecionada])
 
   useEffect(() => {
-    // Se for master mas ainda não tem empresa selecionada, aguardar
-    if (isMaster() && !empresaIdSelecionada) {
-      return
-    }
     carregarContribuicoes()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtroStatus, filtroCampanha, empresaIdSelecionada])

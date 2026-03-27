@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_active_admin
+from app.api.tenant_scope import empresa_id_master_ou_parametro
 from app.core.database import get_db
 from app.models.campanha_evento import CampanhaEvento
 from app.models.conta_receber import ContaReceber
@@ -64,15 +65,18 @@ def _usuario_elegivel_cliente_financeiro(u: Usuario) -> bool:
     return True
 
 
-def _resolve_empresa_id_operacao(current_user: Usuario, empresa_id_request: Optional[int]) -> int:
-    """Criação de títulos: admin usa empresa do cadastro; master deve enviar empresa_id (seleção no sistema)."""
+def _resolve_empresa_id_operacao(
+    db: Session, current_user: Usuario, empresa_id_request: Optional[int]
+) -> int:
+    """Criação de títulos: admin usa empresa do cadastro; master envia empresa_id ou usa a única empresa do sistema."""
     if _is_master_user(current_user):
-        if not empresa_id_request:
+        eid = empresa_id_master_ou_parametro(db, current_user, empresa_id_request)
+        if eid is None:
             raise HTTPException(
                 status_code=400,
                 detail="Informe empresa_id (empresa selecionada no sistema) para gerar contas a receber.",
             )
-        return int(empresa_id_request)
+        return int(eid)
     eid = getattr(current_user, "empresa_id", None)
     if not eid:
         raise HTTPException(
@@ -123,7 +127,8 @@ def listar_contas_receber(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
-    query = _apply_empresa_scope(db.query(ContaReceber), current_user, empresa_id)
+    eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+    query = _apply_empresa_scope(db.query(ContaReceber), current_user, eid)
     if documento_numero:
         query = query.filter(ContaReceber.documento_numero == documento_numero)
     # situacao_financeira: filtrar após recalcular (coluna no BD pode estar defasada)
@@ -181,7 +186,7 @@ def criar_contas_receber(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
-    empresa_id = _resolve_empresa_id_operacao(current_user, payload.empresa_id)
+    empresa_id = _resolve_empresa_id_operacao(db, current_user, payload.empresa_id)
 
     cliente = db.query(Usuario).filter(Usuario.id == payload.cliente_usuario_id).first()
     if not cliente:
@@ -282,7 +287,8 @@ def registrar_recebimento(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
-    conta = _apply_empresa_scope(db.query(ContaReceber), current_user, empresa_id).filter(
+    eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
+    conta = _apply_empresa_scope(db.query(ContaReceber), current_user, eid).filter(
         ContaReceber.id == conta_id
     ).first()
     if not conta:
@@ -333,8 +339,9 @@ def simular_renegociacao_grupo(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
+    eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
     contas_ativas = (
-        _apply_empresa_scope(db.query(ContaReceber), current_user, empresa_id)
+        _apply_empresa_scope(db.query(ContaReceber), current_user, eid)
         .filter(
             ContaReceber.parcelamento_grupo_id == parcelamento_grupo_id,
             ContaReceber.status_operacional == "ativo",
@@ -398,8 +405,9 @@ def renegociar_grupo(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
+    eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
     contas_ativas = (
-        _apply_empresa_scope(db.query(ContaReceber), current_user, empresa_id)
+        _apply_empresa_scope(db.query(ContaReceber), current_user, eid)
         .filter(
             ContaReceber.parcelamento_grupo_id == parcelamento_grupo_id,
             ContaReceber.status_operacional == "ativo",

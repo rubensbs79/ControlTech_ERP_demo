@@ -134,6 +134,13 @@ def login_com_empresa(login_data: LoginComEmpresaRequest, db: Session = Depends(
         Usuario.empresa_id == login_data.empresa_id
     ).first()
 
+    # Admin com empresa_id NULL no cadastro: uma linha só — usa a empresa escolhida na tela
+    if not user:
+        por_email = db.query(Usuario).filter(Usuario.email == login_data.email).all()
+        sem_empresa = [u for u in por_email if u.empresa_id is None]
+        if len(sem_empresa) == 1 and not _usuario_eh_master(sem_empresa[0]):
+            user = sem_empresa[0]
+
     # Master costuma ter empresa_id NULL: permite escolher tenant se a empresa existir e a senha bater no cadastro master
     if not user:
         por_email = db.query(Usuario).filter(Usuario.email == login_data.email).all()
@@ -171,7 +178,13 @@ def login_com_empresa(login_data: LoginComEmpresaRequest, db: Session = Depends(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cadastro pendente de aprovação do administrador"
         )
-    
+
+    # Persistir vínculo com a empresa escolhida (admin/operacional); master segue sem gravar tenant no cadastro
+    if not _usuario_eh_master(user) and user.empresa_id is None and login_data.empresa_id is not None:
+        user.empresa_id = int(login_data.empresa_id)
+        db.commit()
+        db.refresh(user)
+
     token = create_token_for_user(user)
     return token
 

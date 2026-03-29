@@ -1,4 +1,5 @@
 from datetime import timedelta
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from app.core.security import verify_password, get_password_hash, create_access_token
@@ -65,10 +66,11 @@ def authenticate_user(db: Session, login_data: LoginRequest, empresa_id: Optiona
 
 def get_user_empresas(db: Session, email: str) -> List[Sindicato]:
     """Retorna lista de empresas disponíveis para um email"""
+    # NULL em pendente_aprovacao = não pendente (mesma regra do login com getattr)
     usuarios = db.query(Usuario).filter(
         Usuario.email == email,
         Usuario.ativo == True,
-        Usuario.pendente_aprovacao == False
+        or_(Usuario.pendente_aprovacao == False, Usuario.pendente_aprovacao.is_(None)),
     ).all()
     
     empresa_ids = [u.empresa_id for u in usuarios if u.empresa_id is not None]

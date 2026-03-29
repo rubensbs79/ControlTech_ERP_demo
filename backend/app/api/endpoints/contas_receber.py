@@ -127,6 +127,11 @@ def listar_contas_receber(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_admin),
 ):
+    if not _is_master_user(current_user) and getattr(current_user, "empresa_id", None) is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Usuário sem empresa vinculada. Faça logout e login novamente escolhendo a empresa.",
+        )
     eid = empresa_id_master_ou_parametro(db, current_user, empresa_id)
     query = _apply_empresa_scope(db.query(ContaReceber), current_user, eid)
     if documento_numero:
